@@ -50,6 +50,15 @@ Photos were only looked at. None of them is in the game. All sizes read off them
 - No sign reads "University of Jos": a photo shows the wall with the letters, but not where it stands.
 - Streets are cleaner, wetter and greener than in the dry season.
 
+## Blind test
+
+A fresh agent got only the thirteen numbered pictures of this folder's own ride, under a neutral file name, on 26 December 2026. It has general knowledge of the world, and is not a local.
+
+- **City**: Jos, at about 85% confidence, before Harare (4%) and Kaduna (3%). The ruined market, the balanced boulders and the vegetable stalls gave it away.
+- **Named**: Jos Museum, Terminus Market, Old Main Market, Ali Kazaure Mosque (as the central mosque), Farin Gada Market, Rayfield Resort (unsure), and the jet, as the aeroplane roundabout of the Old Airport area. That is seven of twelve stops, fewer than the four in five asked for.
+- **Missed**: the Terminus tower, the Old Bukuru Park sculpture and the crown were seen as roundabout monuments, but not named. The university library was seen as a university or an office. Shere Hills was taken for Riyom Rock, also on the Plateau.
+- An earlier test does not count: the folder name in the path gave the city away.
+
 ## Reviewed views
 
 Each stop was looked at from the saddle and from above, by day and by night, after the last change. The four roundabouts were also watched from straight above for ten seconds with traffic: nothing drives over an island.
