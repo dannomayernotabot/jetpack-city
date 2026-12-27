@@ -14,13 +14,14 @@ export interface Street {
   /** arm: beyond the crossing, over the road. bar: the same, but the three lights lie side by side. post: beside the stop line. */
   light: 'arm' | 'bar' | 'post'; /** The case around the lights, and the post. */ box: number; post: number;
   hung: Hung; /** Share of the high fronts with screens where a city goes out at night. */ screens: number;
-  /** Which taxis there are, and how many of the moving cars they are where most is going on. */ taxis: Taxi[]; taxi: number;
+  /** Which taxis there are, and how many of the moving cars they are where most is going on. */ taxis: Taxi[]; taxi: number; /** Three-wheeled cabs, called keke in Nigeria, in place of kick scooters. */ kekes?: boolean;
   /** Share of the quiet streets with wires on poles. town: also where houses stand wall to wall. wood: poles of wood, else of concrete. */
   poles: { share: number; town: boolean; wood: boolean };
   /** Share of the cafés and restaurants with tables outside. */ terrace: number; /** How many bikes stand along the kerbs: 1 is Amsterdam. */ bikes: number;
 }
 
 const list = (s: string) => s.split(' ');
+export const WEST_AFRICA = list('ng gh bj tg ne ci bf ml sn gm gn gw sl lr');
 const blade = (back: string, ink = '#ffffff'): Plate => ({ on: 'blade', back, ink }), wall = (back: string, ink = '#ffffff'): Plate => ({ on: 'wall', back, ink });
 const BLUE = '#17458f', GREEN = '#0c5a3c', WHITE = '#f3f2ec', BLACK = '#16181a';
 const PLATES: [string, Plate][] = [
@@ -70,6 +71,8 @@ const CITIES: [number, number, number, Own][] = [
   [40.75, -73.95, 0.25, { box: 0xc08a14, post: 0x8f9594, taxis: [plain(YELLOW)], taxi: 0.42 }], // New York
   [41.88, -87.65, 0.25, { taxi: 0.13 }], [37.78, -122.42, 0.12, { taxi: 0.13 }], [36.12, -115.17, 0.2, { taxi: 0.2 }], [38.9, -77.03, 0.15, { taxis: [{ body: 0x9c2320, two: 0xb9bcbc, where: 'stripe' }], taxi: 0.16 }], // Chicago, San Francisco, Las Vegas, Washington
   [51.51, -0.12, 0.35, { taxi: 0.26 }], // London
+  [9.9, 8.88, 0.3, { taxis: [{ body: 0x1d6b3c, two: YELLOW, where: 'stripe' }], taxi: 0.42, poles: { share: 0.75, town: true, wood: false }, kekes: true, terrace: 0.12 }], // Jos
+  [6.52, 3.38, 0.45, { taxis: [{ body: YELLOW, two: INK, where: 'stripe' }], taxi: 0.35, kekes: true }], // Lagos
   [52.52, 13.4, 0.35, { plate: { on: 'blade', back: WHITE, ink: BLACK }, taxi: 0.17 }], // Berlin
   [41.39, 2.17, 0.2, { taxis: [{ body: INK, two: YELLOW, where: 'doors' }], taxi: 0.26, plate: { on: 'wall', back: '#e4e1d8', ink: '#2b2a27', cut: true } }], [40.42, -3.7, 0.25, { plate: wall('#1d4d9c') }], // Barcelona, Madrid
   [-22.93, -43.25, 0.5, { taxis: [{ body: YELLOW, two: 0x1d3f8f, where: 'stripe' }], taxi: 0.3 }], // Rio de Janeiro

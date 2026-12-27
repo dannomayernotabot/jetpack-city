@@ -4,7 +4,7 @@ import { frost, skiRack } from './snow';
 import * as THREE from 'three';
 import { hash, smooth } from '../shared/geo';
 import { plan } from '../machine';
-import type { Taxi } from '../shared/street';
+import { type Taxi, WEST_AFRICA } from '../shared/street';
 import { back, DRIFT, DRIFTED, moving } from './film/marks';
 import { carried, type Eye, Many, send, Under } from './many';
 import { patch, world as shared } from './materials';
@@ -17,6 +17,7 @@ const FILES = import.meta.glob<string>('../assets/cars/*.{bin,webp}', { eager: t
 interface Shape { pos: Piece; nor: Piece; uv: Piece; part: Piece; hub: Piece; index: Piece; tris: number }
 interface Sheet { id: string; long: number; wide: number; high: number; cabin: [y0: number, y1: number, z0: number, z1: number, x: number]; lods: [Shape, Shape, Shape] }
 
+const SKIN = { value: new THREE.Vector3(.49, .263, .166) };
 const PANEL = { value: new THREE.Vector2(.2, .062) };
 const PAINT = /* glsl */ `
 // The same serial on both ends, even when the car moves to another batch.
@@ -99,7 +100,7 @@ vec3 face_(vec3 p, vec3 n, vec3 flesh, float cut, float beard) {
 void driver_(vec3 a, vec3 d, float detail, inout float nearest, inout vec3 colour) {
   // One stable set of colours per car, independent of the lane or batch.
   vec4 style = fract(vWhich * vec4(.000173, .000331, .000479, .000719));
-  vec3 skin = mix(vec3(.087, .034, .019), vec3(.49, .263, .166), style.x);
+  vec3 skin = mix(vec3(.087, .034, .019), uSkin, style.x);
   vec3 shirt = style.w < .3 ? vec3(.093, .037, .03) : style.w < .6 ? vec3(.035, .043, .041) : vec3(.044, .075, .12);
   vec3 h = a - vec3(.0, .225, -.214), ray = d;
   mat2 rot = mat2(1.);
@@ -286,6 +287,7 @@ function letters() {
 /** The taxis of the city: the second colour of each and where it goes, 1 on the doors, 2 on the roof, 3 in a stripe. */
 const TWO = { value: Array.from({ length: 6 }, () => new THREE.Vector4()) };
 export function trafficIn(all: Taxi[], cc: string, title: string) {
+  if (WEST_AFRICA.includes(cc)) SKIN.value.set(.185, .078, .042); else SKIN.value.set(.49, .263, .166);
   if (heading !== title) { heading = title; if (LETTERS.value) letters(); }
   if (title || ['us', 'ca', 'mx', 'jp'].includes(cc)) PANEL.value.set(.1525, .07625); else PANEL.value.set(.2, .062);
   all.slice(0, 6).forEach((t, i) => { const c = new THREE.Color(t.two ?? 0); TWO.value[i].set(c.r, c.g, c.b, t.where ? ['doors', 'roof', 'stripe'].indexOf(t.where) + 1 : 0); });
@@ -298,7 +300,7 @@ function paint(p: Sheet, size: [number, number], pic: THREE.Texture): THREE.Mesh
   const pulls = p.id === 'hatchback' ? new THREE.Vector4(.125, .94, 1.03, 1) : p.id === 'saloon' ? new THREE.Vector4(-.03, .85, 1.03, .9) : new THREE.Vector4(0, -1, 0, -1);
   const mirror = new THREE.Vector4();
   if (MIRRORS[p.id]) mirror.fromArray(MIRRORS[p.id], 6).multiply(new THREE.Vector4(size[0], s, size[0], s));
-  const own = { uMirror: { value: mirror }, uPickup: { value: p.id === 'pickup' ? 1 : 0 }, uLetters: LETTERS, uPanel: PANEL, uAlong: { value: s }, uPull: { value: pulls.multiplyScalar(s) }, uPic: { value: pic }, uCab: { value: new THREE.Vector4(y0 * s, y1 * s, z0 * s, z1 * s) }, uCabX: { value: x * size[0] }, uHalf: { value: +half }, uTrim: { value: p.high < 2.2 ? 1 : 0 }, uTwo: TWO, uTrack: { value: 0.42 * Math.min(p.wide, 2.3) * size[0] }, ...back };
+  const own = { uMirror: { value: mirror }, uPickup: { value: p.id === 'pickup' ? 1 : 0 }, uLetters: LETTERS, uPanel: PANEL, uSkin: SKIN, uAlong: { value: s }, uPull: { value: pulls.multiplyScalar(s) }, uPic: { value: pic }, uCab: { value: new THREE.Vector4(y0 * s, y1 * s, z0 * s, z1 * s) }, uCabX: { value: x * size[0] }, uHalf: { value: +half }, uTrim: { value: p.high < 2.2 ? 1 : 0 }, uTwo: TWO, uTrack: { value: 0.42 * Math.min(p.wide, 2.3) * size[0] }, ...back };
   return patch(moving(new THREE.MeshStandardMaterial({ envMapIntensity: 0.9 })), 'car', [
     DRIFT + ' uniform vec3 uSun; uniform vec2 uPanel; uniform float uAlong, uTrack; attribute float part; attribute vec2 hub; attribute vec4 go; attribute vec4 feel; varying vec4 vFeel; varying float vPart, vCab, vMirror, vAir; flat varying float vWhich; varying vec3 vAt, vRay; varying vec4 vGo; varying vec2 vPic;', /* glsl */ `
     vMirror = part == 0. && hub.x != 0. ? normal.z : 0.;
@@ -329,7 +331,7 @@ function paint(p: Sheet, size: [number, number], pic: THREE.Texture): THREE.Mesh
     }
     vFeel = vec4(feel.xyz, feel.w - 4. * vWhich);
     vRay = position - (inverse(modelMatrix * instanceMatrix) * vec4(cameraPosition, 1.)).xyz; ${DRIFTED}`,
-  ], [`varying vec4 vFeel; varying float vPart, vCab, vMirror, vAir; flat varying float vWhich; uniform vec4 uTwo[6]; varying vec3 vAt, vRay; varying vec4 vGo; varying vec2 vPic; uniform sampler2D uPic, uLetters; uniform vec2 uPanel; uniform vec4 uCab, uPull, uMirror; uniform float uCabX, uHalf, uTrim, uPickup;\n${PAINT}`, /* glsl */ `
+  ], [`varying vec4 vFeel; varying float vPart, vCab, vMirror, vAir; flat varying float vWhich; uniform vec4 uTwo[6]; varying vec3 vAt, vRay; varying vec4 vGo; varying vec2 vPic; uniform sampler2D uPic, uLetters; uniform vec2 uPanel; uniform vec3 uSkin; uniform vec4 uCab, uPull, uMirror; uniform float uCabX, uHalf, uTrim, uPickup;\n${PAINT}`, /* glsl */ `
     float sRough = .5, sMetal = 0., pane = 0., lack = 0., part = floor(vPart + .5), away = length(vViewPosition); vec3 sGlow = vec3(0.); vec4 t = texture2D(uPic, vPic); vec3 c = t.rgb;
     float mirror = 0.; vec2 glass = vec2(0.);
     float near_ = 1. - smoothstep(3., 4., away), through = 0.;

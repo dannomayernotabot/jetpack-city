@@ -40,6 +40,7 @@ export interface Region {
   /** Share of fronts with louvred shutters: town houses, small houses. */ shutters: [number, number]; /** How many of those are white or grey, as in Paris. */ pale: number;
   /** Share of plaster fronts that are really cut stone; of the public and large buildings, how many are of stone even where houses are of brick; and the colours of that stone, if it has its own. */ stone: number; stately: number; stones?: number[];
   /** Share of brick among the towers. */ tall: number;
+  /** How high houses are that nobody has measured, against the usual guess. 1 if it is left out. */ low?: number; /** How many more shops there are than the map knows. 1 if it is left out. */ unmapped?: number;
   /** Share of plaster fronts without any mouldings; of flat fronts with a cornice. */ bare: number; cornices: number;
   /** East Asia: the share of low town houses with tiles or bare concrete, wide windows and air conditioners. Tall ones nearly always have them. 0 elsewhere. */ tiled: number;
   /** Where people build their own houses of hollow bricks, as in the favelas of Rio. */ raw: boolean;

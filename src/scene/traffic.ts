@@ -13,7 +13,8 @@ import type { Props } from './props';
 import { type Path, type Streets, turnTo, yawTo } from './streets';
 import { type Make, MAKES, seattle, type Sort, type Transit } from './transit';
 import type { Wake } from './wake';
-import { TWO, type Wheels } from './wheels';
+import { bit } from './wear';
+import { KEKE, TWO, type Wheels } from './wheels';
 
 /** A bend from one street into the next: its points, and how far along it each lies. */
 interface Curve { was: Path; x: number[]; z: number[]; s: number[]; len: number; to: Path; dir: number; off: number; from: number; start: number; turn: number; lights?: boolean }
@@ -21,9 +22,12 @@ interface Curve { was: Path; x: number[]; z: number[]; s: number[]; len: number;
 interface Car {
   back: number; give: number; blocked: number; still?: number; waiting?: Car; first?: { still: Map<Car, [number, number]>; room: number };
   on: Path | null; s: number; dir: number; off: number; curve: Curve | null; bend: number; next: Curve | null; asked: boolean; x: number; y: number; z: number; fx: number; fz: number; rx: number; rz: number; yaw: number; v: number; want: number; seed: number; kind: number; taxi: number; /** How far its wheels have rolled, how it steers, brakes, and how the body leans on its springs. */ rolled: number; steer: number; brake: number; dip: number; lean: number; dipV: number; leanV: number; pitch: number; roll: number; stuck: number; stop: number; blink: number;
-  /** What it is besides a car: a bus or van of src/scene/coach.ts, or somebody on two wheels. */ sort: 'car' | 'bike' | 'scooter' | Sort; make: Make | null; /** Which of its sort it is: there are only so many. */ slot: number; front: number; wide: number; /** From nose to tail. */ len: number; /** Half of what lies between the axles. */ base: number;
+  /** What it is besides a car: a bus or van of src/scene/coach.ts, or a light vehicle of wheels.ts. */ sort: 'car' | 'bike' | 'scooter' | 'keke' | Sort; /** Who sits in a keke, driver first. */ aboard?: Dress[]; make: Make | null; /** Which of its sort it is: there are only so many. */ slot: number; front: number; wide: number; /** From nose to tail. */ len: number; /** Half of what lies between the axles. */ base: number;
   /** What it takes up, piece by piece: the middle, the direction and half the length. */ parts: number[]; trail: Trail | null; /** Its line, or -1. */ line: number; row: number; /** It has just turned onto a ramp, and the stream may take it over. */ joins: boolean; /** How long it still stands at a stop, and where it stood last. */ rest: number; served: [number, number]; act: Act; dress: Dress | null; colour: THREE.Color }
 const LOOK = 60;
+/** What nobody has on their back while they sit in a keke. */
+const BACKED = bit('pack') | bit('purse');
+const frame = new THREE.Matrix4(), seat = new THREE.Vector3();
 /** The stream on the freeways, see stream.ts: its cars on the ramps close by, and how it takes over a car from town. */
 export interface Freeway { near: Other[]; enter(c: Car, colour: THREE.Color): boolean }
 /** So many cars can come down from the freeways besides those that belong to the town. */
@@ -95,13 +99,17 @@ export class Traffic {
     const { region, origin } = streets.world; trafficIn(region.street.taxis, region.cc, seattle(origin) ? 'WASHINGTON' : ''); this.coats = region.street.taxis.map((t) => new THREE.Color(t.body));
     for (let i = 0; i < most; i++) this.all.push(this.blank(i, 'car', i));
     for (let i = 0; i < 20; i++) this.all.push(this.blank(300 + i, 'car', DOWN + i));
-    for (let i = 0; i < 12; i++) this.all.push(this.blank(i, i % 4 === 3 ? 'scooter' : 'bike', i >> (i % 4 === 3 ? 2 : 0)));
+    if (region.street.kekes) {
+      for (let i = 0; i < 3; i++) this.all.push(this.blank(i, 'bike', i));
+      const n = Math.round(most * .38);
+      if (n) wheels.kekes(n, () => { for (let i = 0; i < n; i++) this.all.push(this.blank(30 + i, 'keke', i)); });
+    } else for (let i = 0; i < 12; i++) this.all.push(this.blank(i, i % 4 === 3 ? 'scooter' : 'bike', i >> (i % 4 === 3 ? 2 : 0)));
   }
   private blank(i: number, sort: Car['sort'], slot: number): Car {
     const seed = (i * 0.6180339 + 0.137) % 1, make = sort in MAKES ? MAKES[sort as Sort] : null, kind = kindOf(this.streets.world.region.cc, seed), two = sort === 'bike' || sort === 'scooter';
     const c: Car = { on: null, s: 0, dir: 1, off: 0, curve: null, bend: 0, next: null, asked: false, x: 0, y: 0, z: 0, fx: 0, fz: 0, rx: 0, rz: 0, yaw: 0, v: 0, want: 0, seed, kind, taxi: 0, rolled: 0, steer: 0, brake: 0, dip: 0, lean: 0, dipV: 0, leanV: 0, pitch: 0, roll: 0, stuck: 0, blocked: 0, give: 0, back: 0, stop: 0, blink: 0,
-      sort, make, slot, front: 1, wide: 1, len: 2, base: 1, parts: [], trail: null, line: -1, row: 0, joins: false, rest: 0, served: [1e9, 0], act: new Act(seed), dress: null, colour: new THREE.Color(make ? make.colours[Math.floor(seed * 89) % make.colours.length] : 0xffffff) };
-    if (make) { c.wide = make.wide; c.len = make.long; c.front = make.nose; c.base = make.base / 2; } else if (two) { c.wide = 0.62; c.len = 1.8; c.front = 0.95; c.base = 0.54; } else this.fit(c);
+      sort, make, slot, front: 1, wide: 1, len: 2, base: 1, parts: [], trail: null, line: -1, row: 0, joins: false, rest: 0, served: [1e9, 0], act: new Act(seed, sort === 'keke' ? 'sit' : 'walk'), dress: null, colour: new THREE.Color(make ? make.colours[Math.floor(seed * 89) % make.colours.length] : 0xffffff) };
+    if (sort === 'keke') { c.wide = KEKE.wide; c.len = KEKE.long; c.front = KEKE.long / 2; c.base = KEKE.base; } else if (make) { c.wide = make.wide; c.len = make.long; c.front = make.nose; c.base = make.base / 2; } else if (two) { c.wide = 0.62; c.len = 1.8; c.front = 0.95; c.base = 0.54; } else this.fit(c);
     return c;
   }
   private fit(c: Car) { const { long, wide } = KINDS[c.kind]; c.wide = wide; c.len = long; c.front = long / 2; c.base = long * 0.29; }
@@ -109,7 +117,7 @@ export class Traffic {
   /** A lone road through the desert is no place for a traffic jam. */
   count() {
     const { transit, streets } = this, q = this.quota, busy = streets.bustle(this.eye.at.x, this.eye.at.z), sum = (ok: (p: Path) => boolean) => streets.close.reduce((a, p) => a + (ok(p) ? p.len : 0), 0), side = sum((p) => p.road.rank > 1 && p.road.rank < 6 && p.road.half < 8);
-    q.bike = Math.min(9, side / 420); q.scooter = busy > 3 ? Math.min(3, side / 900) : 0;
+    q.bike = Math.min(9, side / 420); q.scooter = busy > 3 ? Math.min(3, side / 900) : 0; if (streets.world.region.street.kekes) q.keke = side / 130;
     if (transit.lines.length && transit.coaches) {
       // The buses come with their lines, which are loaded a little later.
       if (!this.grown) { this.grown = true; let i = 100; for (const [sort, n] of Object.entries({ trolley: 5, rapid: 2, hybrid: 3, short: 2, tram: 2, train: 1, van: 3, parcel: 2, garbage: 1 }) as [Sort, number][]) for (let k = 0; k < n; k++) this.all.push(this.blank(i++, sort, k)); }
@@ -127,7 +135,7 @@ export class Traffic {
     }
     if (r.count) return this.lane(r, dir, pick);
     if (c.make) return this.transit.place(r, dir, c.sort as Sort);
-    if (c.sort === 'car') return this.lane(r, dir, pick);
+    if (c.sort === 'car' || c.sort === 'keke') return this.lane(r, dir, pick);
     const side = this.streets.world.region.left ? -1 : 1; return (r.oneway ? 1 : dir) * side * Math.max(r.half * 0.4, r.half - (r.half > 5.8 ? 1.1 : r.half > 4.3 ? 2.75 : 1));
   }
   private lanes(r: Road, dir: number) {
@@ -153,7 +161,7 @@ export class Traffic {
   private spawn(c: Car, x: number, z: number, near: number, far: number, bustle: (x: number, z: number) => number) {
     const { streets, transit } = this, { region } = streets.world, bound = c.sort === 'trolley' || c.sort === 'rapid' || c.sort === 'tram' || c.sort === 'train', two = c.sort === 'bike' || c.sort === 'scooter', long = c.sort === 'car' ? KINDS[c.kind].long : c.len;
     const all = bound ? streets.close.filter((p) => transit.on(p).some((o) => transit.lines[o.line].kind === c.sort)) : streets.close;
-    if (two && !this.crowd.cast.length) return;
+    if ((two || c.sort === 'keke') && !this.crowd.cast.length) return;
     for (let go = 0; go < 6 && all.length; go++) {
       const p = all[Math.floor(Math.random() * all.length)], r = p.road;
       if (flows(r) || (!bound && (r.rank < 2 || r.half < 2.4 || (two ? r.rank > 5 : r.rank < 3 && Math.random() < (c.sort === 'garbage' ? 0 : 0.55)) || (long > 6 && c.sort !== 'garbage' && (r.rank < 3 || r.half < 4)) || (long > 10 && r.rank > 5) || p.len < Math.min(long, 14) + 4))) continue;
@@ -165,13 +173,23 @@ export class Traffic {
       if (r.oneway && r.lanes && s < 15 && streets.next(p, -1).some(({ p }) => !p.road.oneway && p.road.lanes)) continue;
       if (d < Math.max(near, c.make ? c.len + 3 : 0) || d > far || this.all.some((o) => { if (o === c || !o.on) return false; for (let k = 0; k < o.parts.length; k += 4) if (Math.hypot(o.parts[k] - q.x, o.parts[k + 1] - q.z) < 3 + o.parts[k + 3] + long / (c.make ? 1.3 : 2)) return Math.abs(o.y - q.y) < 4; return false; })) continue;
       const dx = q.dx * dir, dz = q.dz * dir, base = c.base;
-      Object.assign(c, { on: p, s, dir, off, curve: null, next: null, asked: false, x: q.x, y: q.y, z: q.z, fx: q.x + dx * base, fz: q.z + dz * base, rx: q.x - dx * base, rz: q.z - dz * base, yaw: yawTo(dx, dz), want: two ? 4.2 + Math.random() * 2.4 : c.make ? c.make.wants : r.lanes?.mph ? r.lanes.mph * 0.44 + Math.random() * 2 - 1 : r.rank > 5 ? 24 : 7 + r.rank * 1.5 + Math.random() * 2.5, stuck: 0, blocked: 0, still: 0, give: 0, back: 0, first: undefined, stop: 0, blink: 0, dip: 0, lean: 0, dipV: 0, leanV: 0, steer: 0, rest: 0, served: [1e9, 0], parts: [q.x, q.z, yawTo(dx, dz), long / 2] });
+      Object.assign(c, { on: p, s, dir, off, curve: null, next: null, asked: false, x: q.x, y: q.y, z: q.z, fx: q.x + dx * base, fz: q.z + dz * base, rx: q.x - dx * base, rz: q.z - dz * base, yaw: yawTo(dx, dz), want: c.sort === 'keke' ? 6 + Math.random() * 3.5 : two ? 4.2 + Math.random() * 2.4 : c.make ? c.make.wants : r.lanes?.mph ? r.lanes.mph * 0.44 + Math.random() * 2 - 1 : r.rank > 5 ? 24 : 7 + r.rank * 1.5 + Math.random() * 2.5, stuck: 0, blocked: 0, still: 0, give: 0, back: 0, first: undefined, stop: 0, blink: 0, dip: 0, lean: 0, dipV: 0, leanV: 0, steer: 0, rest: 0, served: [1e9, 0], parts: [q.x, q.z, yawTo(dx, dz), long / 2] });
       c.s += base * dir; c.v = c.want * 0.6;
       if (c.make) {
         // It has come along here: that is how the parts behind the first axle know where to be.
         c.trail = new Trail(c.len); for (let k = Math.ceil(c.len * 2) + 8; k >= 0; k--) { const w = c.s - (k / 2) * dir, e = clamp(w, 0, p.len), t = streets.at(p, e, off), more = Math.abs(w - e); const X = t.x - dx * more, Z = t.z - dz * more; c.trail.add(X, streets.world.floor(X, Z, t.y + 0.8).y, Z); }
         c.line = line ? line.line : -1; c.row = transit.sign(c.line); c.colour.set(c.make.colours[(c.sort === 'tram' ? c.slot + (c.line % 2) : Math.floor(Math.random() * 9)) % c.make.colours.length]);
-      } else if (two) { const who = Math.floor(Math.random() * this.crowd.cast.length), one = this.crowd.cast[who]; c.dress = dress(Math.random(), one, who, this.chill, true, one.wild || Math.random() < 0.15 ? [] : ['helmet']); c.colour.set(c.sort === 'scooter' ? 0x86b81f : BIKES[Math.floor(Math.random() * BIKES.length)]); }
+      } else if (c.sort === 'keke') {
+        c.waiting = undefined; c.brake = c.rolled = c.pitch = c.roll = 0;
+        c.aboard = [];
+        const cast = this.crowd.cast;
+        for (let i = 0; i < KEKE.seats.length; i++) {
+          if (i && Math.random() >= .6) continue;
+          let who = Math.floor(Math.random() * cast.length);
+          for (let j = 0; j < cast.length && c.aboard.some(d => d.who === who); j++) who = (who + 1) % cast.length;
+          const d = dress(Math.random(), cast[who], who, this.chill); d.kit &= ~BACKED; c.aboard.push(d);
+        }
+      } else if (two) { const { cast } = this.crowd; let who = Math.floor(Math.random() * cast.length); if (cast[who].gown) who = (who + 1) % cast.length; const one = cast[who]; c.dress = dress(Math.random(), one, who, this.chill, true, one.wild || Math.random() < 0.15 ? [] : ['helmet']); c.colour.set(c.sort === 'scooter' ? 0x86b81f : BIKES[Math.floor(Math.random() * BIKES.length)]); }
       if (c.sort !== 'car') return;
       // Some are taxis: many where most is going on, hardly any between quiet homes.
       const { taxis, taxi } = region.street, was = c.taxi; c.taxi = 0;
@@ -219,7 +237,7 @@ export class Traffic {
     }
     const sharp = Math.abs(to.turn), r = to.p.road, straight = sharp < 0.35;
     // Carry parallel lanes through the junction instead of merging them in the middle.
-    const same = straight && !r.pass && !p.road.pass && c.sort === 'car' && p.road.oneway === r.oneway && Math.abs(p.road.half - r.half) < 1.2 ? r.oneway ? c.off : Math.abs(c.off) * Math.sign(this.lane(r, to.dir)) : null;
+    const same = straight && !r.pass && !p.road.pass && (c.sort === 'car' || c.sort === 'keke') && p.road.oneway === r.oneway && Math.abs(p.road.half - r.half) < 1.2 ? r.oneway ? c.off : Math.abs(c.off) * Math.sign(this.lane(r, to.dir)) : null;
     // Whoever turns to the side of the kerb comes out at the kerb.
     const inner = to.turn * (this.streets.world.region.left ? -1 : 1) < 0;
     const pick = r.oneway ? (to.turn > 0 ? 0.95 : 0.05) : inner ? 0.8 : 0.2;
@@ -421,7 +439,7 @@ export class Traffic {
           c.back -= d; c.s -= d * c.dir; c.rolled -= d; c.v = c.still = c.blocked = c.stuck = 0;
           c.parts[0] = c.x = x; c.parts[1] = c.z = z;
           c.fx -= sx * d; c.fz -= sz * d; c.rx -= sx * d; c.rz -= sz * d;
-          if (!c.dress) this.draw(c);
+          if (c.sort === 'car') this.draw(c);
           return;
         }
         c.back = 0;
@@ -576,8 +594,8 @@ export class Traffic {
       const force = (c.v - was) / dt; c.brake = clamp(c.brake + (force < -0.55 || c.v < 0.1 ? 7 : -5) * dt, 0, 1);
       // After the springs settle the axles stay put. Keep watching
       // the light, the queue and anyone crossing until we pull away.
-      c.still = !c.v && !was && c.sort === 'car' && !c.joins ? (c.still ?? 0) + dt : 0;
-      if (c.still > 1.5) { if (!this.jammed(c, i, dt)) this.draw(c); return; }
+      c.still = !c.v && !was && (c.sort === 'car' || c.sort === 'keke') && !c.joins ? (c.still ?? 0) + dt : 0;
+      if (c.still > 1.5) { if (!this.jammed(c, i, dt) && c.sort === 'car') this.draw(c); return; }
       // Even full braking can be too late. Try the step first, including
       // the swing of the tail in a turn, before letting it move the rider.
       const near = c.v > 0 && Math.abs(c.y - me.y) <= 4 && (c.x - me.x) ** 2 + (c.z - me.z) ** 2 < ((c.make ? c.len : front) + 3 + c.v * dt) ** 2;
@@ -600,7 +618,13 @@ export class Traffic {
       // The body sits on springs: it dips when braking and leans out of the bend.
       const side = clamp(spin * c.v * c.v, -5, 5); c.dipV += (-force * 0.0085 * 60 - c.dip * 60 - c.dipV * 8.5) * dt; c.dip += c.dipV * dt; c.leanV += (-side * 0.011 * 55 - c.lean * 55 - c.leanV * 8) * dt; c.lean += c.leanV * dt;
       let y, pitch, roll = 0;
-      if (c.dress) {
+      if (c.sort === 'keke') {
+        // The two rear wheels set the bank, the single front wheel the pitch.
+        const u = Math.cos(yaw) * KEKE.track / 2, v = Math.sin(yaw) * KEKE.track / 2;
+        const a = world.floor(c.rx - u, c.rz - v, c.y + .8).y, b = world.floor(c.rx + u, c.rz + v, c.y + .8).y, back = (a + b) / 2;
+        const fore = world.floor(c.fx, c.fz, c.y + .8).y;
+        y = (back + fore) / 2; pitch = Math.atan2(fore - back, base * 2); roll = Math.atan2(b - a, KEKE.track);
+      } else if (c.dress) {
         const a = world.floor(c.rx, c.rz, c.y + .8).y, b = world.floor(c.fx, c.fz, c.y + .8).y;
         y = (a + b) / 2; pitch = Math.atan2(b - a, base * 2);
       } else {
@@ -613,6 +637,7 @@ export class Traffic {
       const soon = c.curve ?? (c.next && Math.abs(c.next.from - c.s) < 32 ? c.next : null); c.blink = soon && Math.abs(soon.turn) > 0.5 ? Math.sign(soon.turn) : 0;
       c.parts[0] = c.x; c.parts[1] = c.z; c.parts[2] = c.yaw; c.parts[3] = c.len / 2;
       if (saved) this.yieldTo(c, saved, me);
+      if (c.sort === 'keke') { c.act.step(dt, 0); return; }
       if (c.dress) { // Those on two wheels lean into the bend, and put a foot down when they stop.
         const bank = clamp(-Math.atan((spin * c.v * c.v) / 9.81), -0.4, 0.4), bike = c.sort === 'bike'; c.lean += (bank - c.lean) * Math.min(1, dt * 6);
         c.act.to(bike ? (c.v < 0.5 ? 'wait' : 'ride') : 'scoot', bike ? 0.75 : 0); c.act.step(dt, force < -0.3 || c.pitch < -0.045 ? 0 : (c.v * dt) / 5.2);
@@ -674,8 +699,23 @@ export class Traffic {
     for (const c of this.all) {
       if (!c.on || !c.parts.length) continue;
       if (c.dress) { const away = Math.hypot(c.x - eye.at.x, c.z - eye.at.z), t = -turnTo(c.yaw, yawTo(eye.at.x - c.x, eye.at.z - c.z)); if (eye.in(c.x, c.y + 0.6, c.z, 1.3)) this.wheels.put(c.sort === 'bike' ? TWO.bike : TWO.scooter, c.colour, c.x, c.y, c.z, c.yaw, away, c.pitch, c.lean, c.rolled, c.v < 0.5 ? 0.75 : c.act.t, c.steer, c); this.crowd.put(c.dress, c.act, c.x, c.y, c.z, c.yaw, away, away < 9 && Math.abs(t) < 1.6 ? clamp(t, -0.9, 0.9) * 0.7 : 0, 0, c.pitch, c.lean); continue; }
-      if (!c.dress && Math.hypot(c.parts[0] - eye.at.x, c.parts[1] - eye.at.z) < 80 && !(Math.abs(c.y - bridge.y) > 3)) beams.push(c.parts[0], c.parts[1], c.parts[2], 1);
-      const p = c.parts, k = p.length - 4, pitch = c.make ? 0 : c.pitch, up = Math.tan(pitch) * p[3], end = c.make ? c.trail!.at(c.len - 2)[1] : c.y - up; if (eye.in(p[0], c.y, p[1], c.len + 12)) { wake.front(p[0] + Math.sin(p[2]) * p[3] * 0.96, c.y + up, p[1] - Math.cos(p[2]) * p[3] * 0.96, p[2], pitch, c.wide); wake.back(p[k] - Math.sin(p[k + 2]) * p[k + 3] * 0.96, end, p[k + 1] + Math.cos(p[k + 2]) * p[k + 3] * 0.96, p[k + 2], pitch, c.wide, c.v, c.brake, c.slot); }
+      if (Math.hypot(c.parts[0] - eye.at.x, c.parts[1] - eye.at.z) < 80 && !(Math.abs(c.y - bridge.y) > 3)) beams.push(c.parts[0], c.parts[1], c.parts[2], c.sort === 'keke' ? -.8 : 1);
+      const p = c.parts, k = p.length - 4, pitch = c.make ? 0 : c.pitch, up = Math.tan(pitch) * p[3], end = c.make ? c.trail!.at(c.len - 2)[1] : c.y - up;
+      if (eye.in(p[0], c.y, p[1], c.len + 12)) {
+        if (c.sort !== 'keke') wake.front(p[0] + Math.sin(p[2]) * p[3] * 0.96, c.y + up, p[1] - Math.cos(p[2]) * p[3] * 0.96, p[2], pitch, c.wide);
+        wake.back(p[k] - Math.sin(p[k + 2]) * p[k + 3] * 0.96, end, p[k + 1] + Math.cos(p[k + 2]) * p[k + 3] * 0.96, p[k + 2], pitch, c.wide, c.v, c.brake, c.slot);
+      }
+      if (c.aboard && eye.in(c.x, c.y + .9, c.z, 1.8)) {
+        const away = Math.hypot(c.x - eye.at.x, c.z - eye.at.z), lights = 2 * (c.blink + 1) + +(c.brake > .5);
+        const row = this.wheels.put(TWO.keke, c.colour, c.x, c.y, c.z, c.yaw, away, c.pitch, c.roll, c.rolled, lights, c.steer, c);
+        if (!row || away >= 55) continue;
+        // Use the body's own transform, including the bank on a sloping road.
+        row.mesh.getMatrixAt(row.n - 1, frame);
+        for (const [i, d] of c.aboard.entries()) {
+          seat.fromArray(KEKE.seats[i]).applyMatrix4(frame);
+          this.crowd.put(d, c.act, seat.x, seat.y, seat.z, c.yaw, away, 0, 0, c.pitch, c.roll);
+        }
+      }
       if (coaches && c.trail) coaches.put({ who: c, model: c.make!.model, colour: c.colour, at: (d) => c.trail!.at(d), rolled: c.rolled, brake: c.brake > 0.5, blink: c.blink, row: c.row, poles: c.sort === 'trolley' ? this.transit.trolley.shoes : undefined });
     }
     if (coaches) { this.transit.stand(coaches); coaches.done(); }

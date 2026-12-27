@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import { alive, sewn } from './animals';
 import { Many } from './many';
+import { once } from './pack';
 import type { Sewing } from './wear';
 
-// Bikes and kick scooters, for those who ride them and for hire at the kerb. They look to -z. The pedals and the bar are where src/scene/poses.ts puts feet and hands.
+// Bikes, kick scooters and kekes, for those who ride them and for hire at the kerb. They look to -z. The pedals and the bar are where src/scene/poses.ts puts feet and hands.
 
 type V = [number, number, number];
 const FRAME = 0, BLACK = 1, METAL = 2, SECOND = 3, LAMP = 4, REAR = 5, INKS = [0xffffff, 0x131415, 0x9a9fa2, 0xd8dad6, 0xfff2d8, 0xc01810];
@@ -51,24 +52,52 @@ const scooter = (fine: boolean) => (w: Sewing) => {
   if (fine) { for (const e of [-1, 1]) w.tube([[e * 0.26, 1.1, -0.368], [e * 0.15, 1.106, -0.375]], 0.018, BLACK, 7); w.lump([0, 1.135, -0.385], [0.04, 0.02, 0.05], BLACK, 0.6, 8, 4); w.lump([0, 0.98, -0.425], [0.026, 0.026, 0.02], LAMP, 0.4, 8, 4); }
 };
 
-/** Kinds of two wheels: a bike of one's own, a bike for hire, a scooter for hire. */
-export const TWO = { bike: 0, hire: 1, scooter: 2 };
-/** All bikes and scooters that are near. Those farther off are drawn with a tenth of the triangles. */
+/** Kinds of light vehicles: a bike of one's own, a bike for hire, a scooter for hire, a keke. */
+export const TWO = { bike: 0, hire: 1, scooter: 2, keke: 3 };
+/** Half the wheelbase, and the driver and passengers' places, measured from between the axles. */
+export const KEKE = { long: 2.6, wide: 1.3, base: 0.9, track: 1.1, radius: .215, seats: [[0, 0.17, -0.14], [-0.26, 0.2, 0.62], [0.26, 0.2, 0.62]] as V[] };
+const kekeModel = once(() => import('./keke'));
+/** All the light vehicles that are near. Those farther off use fewer triangles. */
 export class Wheels {
-  readonly group = new THREE.Group(); private rows: [Many, Many][];
+  readonly group = new THREE.Group(); private rows: [Many, Many][] = []; private cancel?: () => void;
   constructor(near = 24, far = 160) {
     const look = alive(ROLL(BACK, FORE, R, CRANK, -0.42), 'bike', 0.45), small = alive(ROLL(SW, SF, 0.122, CRANK, -0.42), 'scooter', 0.45);
-    this.rows = [[bike(false, true), bike(false, false), look], [bike(true, true), bike(true, false), look], [scooter(true), scooter(false), small]].map((row) => { const [a, b, m] = row as [(w: Sewing) => void, (w: Sewing) => void, THREE.MeshStandardMaterial], many = (g: (w: Sewing) => void, max: number, dark: boolean) => { const q = new Many(sewn(g, INKS), m, max, dark, true, 'go', true); q.mesh.receiveShadow = true; if (dark) q.mesh.customDepthMaterial = m.userData.shade; this.group.add(q.mesh); return q; }; return [many(a, near, true), many(b, far, false)]; });
-    for (const r of this.rows) for (const m of r) m.done();
+    this.row(bike(false, true), bike(false, false), look, near, far);
+    this.row(bike(true, true), bike(true, false), look, near, far);
+    this.row(scooter(true), scooter(false), small, near, far);
+  }
+  private row(a: (w: Sewing) => void, b: (w: Sewing) => void, m: THREE.MeshStandardMaterial, near: number, far: number, inks = INKS) {
+    const many = (g: (w: Sewing) => void, max: number, dark: boolean) => {
+      const q = new Many(sewn(g, inks), m, max, dark, true, 'go', true);
+      if (dark) q.mesh.customDepthMaterial = m.userData.shade;
+      this.group.add(q.mesh); return q;
+    };
+    this.rows.push([many(a, near, true), many(b, far, false)]);
+  }
+  /** Nobody can drive one before both shapes are ready. */
+  kekes(max: number, ready: () => void) {
+    this.cancel = kekeModel(({ keke, inks, lamps }) => {
+      const { base, radius } = KEKE, roll = ROLL([0, radius, base], [0, radius, -base], radius, CRANK, -base);
+      this.row(keke(true), keke(false), lamps(alive(roll, 'keke', .5)), max, max, inks);
+      ready();
+    });
   }
   begin() { for (const r of this.rows) for (const m of r) m.n = 0; }
-  /** rolled: metres. crank: where the pedals are, from 0 to 1. */
+  /** rolled: metres. crank: where the pedals are, or brake and turn lights on a keke. */
   put(kind: number, colour: THREE.Color, x: number, y: number, z: number, yaw: number, away: number, pitch = 0, bank = 0, rolled = 0, crank = 0.25, steer = 0, who: object | null = null) {
     const [near, far] = this.rows[kind], m = away < 24 && !near.full ? near : far; if (m.full) return;
-    const i = m.add(x, y, z, yaw, pitch, 1, bank); m.tint(i, colour); m.own!.setXYZ(i, rolled, crank, steer); m.follow(i, who, yaw);
+    const i = m.add(x, y, z, yaw, pitch, 1, bank); m.tint(i, colour); m.own!.setXYZ(i, rolled, crank, steer); m.follow(i, who, yaw); return m;
   }
   done() { for (const r of this.rows) for (const m of r) m.done(); }
   /** One of them as a plain shape, for what stands still. */
   static plain(kind: number): THREE.BufferGeometry { const g = sewn(kind === TWO.scooter ? scooter(false) : bike(kind === TWO.hire, false), INKS); g.deleteAttribute('limb'); return g; }
-  close() { this.group.removeFromParent(); for (const r of this.rows) for (const m of r) { m.mesh.geometry.dispose(); m.mesh.dispose(); } }
+  close() {
+    this.cancel?.(); this.group.removeFromParent();
+    const looks = new Set<THREE.Material>();
+    for (const r of this.rows) for (const { mesh } of r) {
+      mesh.geometry.dispose(); mesh.dispose(); looks.add(mesh.material as THREE.Material);
+      if (mesh.customDepthMaterial) looks.add(mesh.customDepthMaterial);
+    }
+    for (const m of looks) m.dispose();
+  }
 }

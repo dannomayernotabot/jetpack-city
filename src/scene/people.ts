@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { plan } from '../machine';
 import { clamp, hash, smooth } from '../shared/geo';
+import { WEST_AFRICA } from '../shared/street';
 import { back, DRIFTED, moving } from './film/marks';
 import { Eye, type Many, place, send, since, Under } from './many';
 import { world as shared } from './materials';
@@ -14,13 +15,13 @@ import { bit, type Extra, type Item, kit, KIT, skullOf, WINTER_KIT } from './wea
 // that was recorded from a real person; src/scene/poses.ts makes all other moves from it. The graphics card bends them: one
 // texture holds every bone in every pose, and another one what each person does and wears right now.
 
-const FILES = import.meta.glob<string>('../assets/folk/*.{bin,webp}', { eager: true, query: '?url', import: 'default' });
+const FILES = import.meta.glob<string>(['../assets/folk/*.{bin,webp}', '!../assets/folk/west*'], { eager: true, query: '?url', import: 'default' });
 interface Sheet { id: string; sex: string; count: number; bones: number; stride: number; light: number[]; dye: number[]; pos: Piece; nor: Piece; uv: Piece; joint: Piece; weight: Piece; wear: Piece; joints: Piece; lods: Piece[]; move: Piece }
 
 /** A shape and how much of it to draw: up to the body, or up to the last thing that somebody has. */
 interface Shape { g: THREE.BufferGeometry; ends: number[] }
 /** Someone who can be drawn: from close by, across the street, farther down and far away. */
-export interface Person { id: string; joints: Float32Array; walk: Int16Array; frames: number; shapes: Shape[]; look: THREE.Material; shade: THREE.Material; blank: THREE.Material; /** How many metres one round of the walk covers. */ stride: number; dye: number[]; woman: boolean; /** Too much hair for a hat. */ wild: boolean; /** Has a face that also suits a child. */ young: boolean; uniforms: Record<string, THREE.IUniform> }
+export interface Person { id: string; joints: Float32Array; walk: Int16Array; frames: number; shapes: Shape[]; look: THREE.Material; shade: THREE.Material; blank: THREE.Material; /** How many metres one round of the walk covers. */ stride: number; dye: number[]; woman: boolean; /** Too much hair for a hat. */ wild: boolean; /** A skirt down to the ground, no good on a bike. */ gown?: boolean; /** A scarf already covers head and neck. */ wrapped?: boolean; /** Has a face that also suits a child. */ young: boolean; /** Colours of their tops, if they have their own. */ tops?: number[]; uniforms: Record<string, THREE.IUniform> }
 
 /** How many points of the texture belong to each person. */
 const WIDE = 8;
@@ -249,20 +250,26 @@ export function shade(uniforms: Record<string, THREE.IUniform>): THREE.MeshDepth
 }
 
 /** The old man's hair is painted on his head. The few loose strands above it look like dark marks there, so they are left out. */
-const GREY = 'm004', YOUNG = ['f007', 'f011', 'm007', 'm013'];
+const GREY = 'm004', YOUNG = ['f007', 'f011', 'm007', 'm013', 'west-m007', 'west-m006', 'west-f003', 'west-f152'];
+/** Already wearing a cap or hood. */
+const COVERED = ['west-m204', 'west-m110', 'west-m023'];
+/** Which people one meets: those of tools/people.mjs, or its WEST list in West Africa. */
+type Cast = 'people' | 'west';
+export const castOf = (cc: string): Cast => WEST_AFRICA.includes(cc) ? 'west' : 'people';
 const scalp = (index: Uint16Array, wear: Uint8Array) => index.filter((_, i) => ((wear[index[i - (i % 3)]] >> 2) & 3) !== 2);
 /** Work that takes long is cut into pieces, with a picture in between. */
 const breath = () => new Promise<void>((ok) => setTimeout(ok, 0));
 async function slices(it: Iterator<unknown>, most = 4) { for (let since = performance.now(); !it.next().done; ) if (performance.now() - since > most) { await breath(); since = performance.now(); } }
 
-async function scans() {
-  const half = small(), { head: { frames, people }, view } = await unpack<{ frames: number; people: Sheet[] }>(FILES['../assets/folk/people.bin']), maps = people.map((p) => sheet(FILES[`../assets/folk/${p.id}.webp`], half ? (plan.folk > 50 ? [576, 384] : [384, 256]) : undefined));
-  return { frames, people, view, maps };
+async function scans(cast: Cast) {
+  const west = cast === 'west' ? await import('./west') : undefined, files = west?.files ?? FILES;
+  const half = small(), { head: { frames, people }, view } = await unpack<{ frames: number; people: Sheet[] }>(files[`../assets/folk/${cast}.bin`]), maps = people.map((p) => sheet(files[`../assets/folk/${p.id}.webp`], half ? (plan.folk > 50 ? [576, 384] : [384, 256]) : undefined));
+  return { frames, people, view, maps, tops: west?.tops };
 }
 // Switching season reuses the same pictures and scans. Only the snow scene makes the extra kit and poses.
-let source: ReturnType<typeof scans> | undefined;
-async function load(snow?: typeof import('./skiwear')): Promise<Person[]> {
-  const { frames, people, view, maps } = await (source ??= scans().catch(e => { source = undefined; throw e; })), out: Person[] = [], width = snow ? WINTER_COLUMNS : COLUMNS;
+const source: Partial<Record<Cast, ReturnType<typeof scans>>> = {};
+async function load(cast: Cast, snow?: typeof import('./skiwear')): Promise<Person[]> {
+  const { frames, people, view, maps, tops } = await (source[cast] ??= scans(cast).catch(e => { source[cast] = undefined; throw e; })), out: Person[] = [], width = snow ? WINTER_COLUMNS : COLUMNS;
   for (const [i, p] of people.entries()) {
     const joints = Float32Array.from(view(Int16Array, p.joints), (x) => x / 8192), data = new Uint16Array(width * ROWS * 4), pos = Float32Array.from(view(Int16Array, p.pos), (x) => x / 8192), nor = Float32Array.from(view(Int8Array, p.nor), (x) => x / 127);
     const walk = view(Int16Array, p.move).slice();
@@ -285,14 +292,17 @@ async function load(snow?: typeof import('./skiwear')): Promise<Person[]> {
     const at = (b: number) => new THREE.Vector3(joints[b * 3], joints[b * 3 + 1], joints[b * 3 + 2]), neck = at(4), arm = at(7), skull = skullOf(body, joints);
     const uniforms: Record<string, THREE.IUniform> = { uMove: { value: bones }, uFolk: { value: null }, uSize: { value: new THREE.Vector2(width, ROWS) }, uNeck: { value: neck }, uSkull: { value: new THREE.Vector3(skull.x, skull.top - 0.1, skull.z) }, uLight: { value: new THREE.Vector2(...p.light.map((l) => Math.max(l, 0.004))) }, uArm: { value: new THREE.Vector4(Math.abs(arm.x), arm.y, neck.z, 1.05 * (neck.y / 1.5)) }, uWetness: shared.wet };
     if (snow) uniforms.uToe = { value: at(LIMB[1].toe).z - .058 };
-    out.push({ id: p.id, joints, walk, frames, shapes, look: material(await maps[i].catch(e => { source = undefined; throw e; }), uniforms, !!snow), shade: shade(uniforms), blank: new THREE.MeshBasicMaterial(), stride: p.stride, dye: p.dye, woman: p.id[0] === 'f', wild: skull.wild || p.id === 'f011' || p.id === 'm015' || (!!snow && p.id === 'm023') /* hood already up */, young: YOUNG.includes(p.id), uniforms });
+    const wrapped = p.id === 'west-f201' || p.id === 'west-f202';
+    out.push({ id: p.id, joints, walk, frames, shapes, look: material(await maps[i].catch(e => { source[cast] = undefined; throw e; }), uniforms, !!snow), shade: shade(uniforms), blank: new THREE.MeshBasicMaterial(), stride: p.stride, dye: p.dye, woman: p.sex === 'f', tops, wrapped, gown: p.id === 'west-f201', wild: wrapped || skull.wild || COVERED.includes(p.id) || p.id === 'f011' || p.id === 'm015' || (!!snow && p.id === 'm023') /* hood already up */, young: YOUNG.includes(p.id), uniforms });
     await breath();
   }
   return out;
 }
 /** Fetched once, then kept for every city. */
-export const folk = once(load, plan.folk > 0);
-const winterFolk = once(async () => load(await import('./skiwear')), plan.folk > 0);
+export const folk = once(() => load('people'), plan.folk > 0);
+const westFolk = once(() => load('west'), plan.folk > 0);
+const winterFolk = (cast: Cast) => once(async () => load(cast, await import('./skiwear')), plan.folk > 0);
+const winterCast = { people: winterFolk('people'), west: winterFolk('west') };
 
 /** Jackets, coats and jumpers; trousers and skirts. Mostly what people do wear: dark, grey, blue, with some colour here and there. */
 const TOPS = [0x23262b, 0x2b3445, 0x3d434a, 0x5b4a3a, 0x8a7a62, 0x4a5240, 0x6b2f33, 0xb8b2a4, 0x46627c, 0x1b1c1f, 0x7d8288, 0xa9713d, 0x2f4f4a, 0xcfcabd], LEGS = [0x1c1e22, 0x2c3a52, 0x3f5270, 0x55503f, 0x8b8069, 0x2a2b2d, 0x4a4d52, 0x36302a];
@@ -307,7 +317,7 @@ export interface Dress { who: number; size: number; /** Colours, one after the o
 export function dress(seed: number, p: Person, who: number, chill: number, sporty = false, has: Item[] = []): Dress {
   const h = (k: number) => hash(Math.floor(seed * 1e6), k), ink = new Float32Array(10), warm = h(1) < chill, style = !warm ? 0 : sporty ? (h(2) < 0.7 ? 2 : 3) : h(2) < 0.36 ? 1 : h(2) < 0.72 ? 2 : 3;
   // Every third garment stays as it was.
-  const top = style ? pick(COATS[style - 1], h(3)) : pick(TOPS, h(3)), legs = pick(LEGS, h(4)), long = chill === 1 || warm && !(p.woman && h(5) < 0.3);
+  const top = style ? pick(COATS[style - 1], h(3)) : pick(p.tops ?? TOPS, h(3)), legs = pick(LEGS, h(4)), long = chill === 1 || warm && !(p.woman && h(5) < 0.3);
   inkOf.set(top).toArray(ink, 0); ink[3] = style * 2 + (style ? 1 : h(6) < 0.34 || p.dye[0] < 0.6 ? 0 : 1);
   inkOf.set(legs).toArray(ink, 4); ink[7] = (long ? 2 : 0) + (h(7) < 0.34 || !(p.dye[1] >= 0.6) ? 0 : 1);
   const items = new Set(has); let hat = pick(HATS, h(8));
@@ -316,6 +326,10 @@ export function dress(seed: number, p: Person, who: number, chill: number, sport
   else if (!p.wild) { if (sporty) { if (h(9) < 0.45) items.add(chill > 0.3 ? 'beanie' : 'cap'); } else if (h(9) < chill * 0.3) items.add('beanie'); else if (h(9) > 0.92) items.add('cap'); }
   if (style === 2 || (style === 1 && h(10) < 0.4)) items.add('collar');
   if (!sporty) { if (h(11) < 0.24) items.add('pack'); else if (h(11) < (p.woman ? 0.52 : 0.3)) items.add('purse'); if (h(12) < (chill === 1 ? 0.65 : chill * 0.17) && !items.has('collar')) items.add('scarf'); }
+  if (p.wrapped || COVERED.includes(p.id)) { items.delete('cap'); items.delete('beanie'); items.delete('helmet'); items.delete('hood'); }
+  if (p.wrapped) { items.delete('collar'); items.delete('scarf'); }
+  // Her long top rides up over the skirt when she lifts her arms: one colour makes it one gown.
+  if (p.gown) { ink.copyWithin(4, 0, 3); ink[3] = Math.floor(ink[3] / 2) * 2 + 1; ink[7] = Math.floor(ink[7] / 2) * 2 + 1; }
   ink[8] = hat; ink[9] = pick(BAGS, h(13));
   return { who, size: 0.94 + h(14) * 0.1, ink, kit: [...items].reduce((a, k) => a | bit(k), 0) };
 }
@@ -362,9 +376,9 @@ export class Crowd {
   readonly props = new Map<string, Many>();
   cast: Person[] = [];
   /** One for each person, and after them the figures that a place has added. */ readonly sets: { p: Person; extra?: Dress; lods: Batch[]; /** What throws its shadow, close by and farther off. */ dark: Batch[] }[] = []; private feet: Under; private data: Float32Array; private table: THREE.DataTexture; private n = 0; private close = 0; private reach = 7; private cancel: () => void;
-  constructor(private most: number, private eye: Eye, ready?: () => void, private winter = false) {
+  constructor(private most: number, private eye: Eye, ready?: () => void, private winter = false, cast: Cast = 'people') {
     this.data = new Float32Array(most * WIDE * 4); this.table = new THREE.DataTexture(this.data, WIDE, most, THREE.RGBAFormat, THREE.FloatType); this.feet = new Under(Math.min(most, 260)); this.group.add(this.feet.mesh);
-    this.cancel = (winter ? winterFolk : folk)((all) => {
+    this.cancel = (winter ? winterCast[cast] : cast === 'west' ? westFolk : folk)((all) => {
       this.cast = all;
       const max = Math.ceil(most / 3);
       this.sets.push(...all.map((p) => ({ p, lods: p.shapes.map((s, i) => this.batch(p, s, i ? max : 12, false)), dark: [this.batch(p, p.shapes[2], 16, true), this.batch(p, p.shapes[3], 40, true)] })));
