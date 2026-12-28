@@ -1,0 +1,12 @@
+{
+  "area": [47.190, -1.590, 47.226, -1.535],
+  "streets": { "url": "https://overpass-api.de/api/interpreter", "licence": "ODbL-1.0", "date": "2026-12-28T12:00:00Z" },
+  "trees": {
+    "url": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/chm/{quadkey}.tif",
+    "licence": "CC-BY-4.0", "area": [47.203, -1.572, 47.222, -1.538]
+  },
+  "book": {
+    "url": "https://overpass-api.de/api/interpreter", "licence": "ODbL-1.0", "date": "2026-12-28T12:00:00Z",
+    "columns": { "wall": "building:material", "color": "building:colour", "floors": "building:levels", "year": "start_date" }
+  }
+}
