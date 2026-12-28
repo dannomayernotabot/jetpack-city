@@ -79,5 +79,6 @@
   {"at":[47.21592,-1.553305],"source":"https://www.openstreetmap.org/way/240829632 · https://commons.wikimedia.org/?curid=33202301 · https://commons.wikimedia.org/?curid=61828647","sure":0.75,"floors":6,"wall":"stone","color":"#ddd5c2","trim":"#efe9db","windows":"punched"},
   {"at":[47.220334,-1.565128],"source":"https://www.openstreetmap.org/way/504197521 · https://commons.wikimedia.org/?curid=162980234 · https://commons.wikimedia.org/?curid=162980232","sure":0.6,"wall":"stucco","color":"#d6ccb6","trim":"#efe9db","windows":"punched"},
   {"at":[47.220292,-1.565388],"source":"https://www.openstreetmap.org/way/504197522 · https://commons.wikimedia.org/?curid=162980234 · https://commons.wikimedia.org/?curid=162980232","sure":0.6,"floors":4,"wall":"stucco","color":"#e3dccb","trim":"#efe9db","windows":"punched"},
-  {"at":[47.21602,-1.553015],"source":"https://www.openstreetmap.org/relation/1934331 · https://commons.wikimedia.org/?curid=33202301","sure":0.75,"floors":6,"wall":"stone","color":"#e0d8c6","trim":"#efe9db","windows":"punched"}
+  {"at":[47.21602,-1.553015],"source":"https://www.openstreetmap.org/relation/1934331 · https://commons.wikimedia.org/?curid=33202301","sure":0.75,"floors":6,"wall":"stone","color":"#e0d8c6","trim":"#efe9db","windows":"punched"},
+  {"at":[47.194954,-1.579753],"source":"https://www.openstreetmap.org/way/84705992","sure":0.6,"floors":1,"wall":"stucco","top":"gable"}
 ]

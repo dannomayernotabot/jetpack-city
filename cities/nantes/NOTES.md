@@ -21,7 +21,7 @@
 
 ## Fixed ordinary streets
 
-Pins are latitude, longitude, bearing. The same eight were judged each round.
+Pins are latitude, longitude, bearing. These were followed from round to round. Rue de Strasbourg joined in round 4.
 
 - Shops and slope, Rue Crébillon: 47.21372, -1.56059, 63
 - Old merchants' street, Rue Kervégan: 47.21256, -1.55627, 59
@@ -40,7 +40,14 @@ One worker, an AI assistant (Claude), did the building and every review pass. No
 - **Round 2**, day and night: a windowless wall on Place Royale, the map's own pool showing beside the fountain, bare turrets at Saint-Nicolas, night lights too strong, a tree across the Butte Sainte-Anne view. All fixed and seen again from the same pins.
 - **Round 3**, the eight streets and nine new places: red brick on Place du Pilori and Rue Félibien, where photos show pale stone and render. Fixed in book.json.
 - **Round 4**, 21 new streets, 12 of them drawn at random: a corner house on Rue de Strasbourg had no front. Modelled from way 85439528. Rue de Feltre does cross a lower street on a bridge.
-ROUNDS
+- **Round 5**, all sights by day and night and 33 random streets: the Place Royale fountain stood two metres too low, with its basin buried. The game had measured the bottom of the mapped pool. Models now follow the finer land, and this one takes its height from the paving around it. The Butte Sainte-Anne view was moved to open ground.
+- **Round 6**, all sights and 12 random streets: nothing obvious.
+- **Round 7**, 12 random streets, and the eight fixed streets by night: a gap under the roof of one house on Rue Paul Ploquin. Closed with a book entry. Its one floor and stucco are an estimate.
+- **Round 8**, 12 random streets: nothing obvious.
+- **Round 9**, 12 random streets: nothing obvious.
+
+Random streets were drawn by a script from the named streets in OpenStreetMap, without choosing. Repeats were left out of the last two rounds.
+BLIND
 
 ## Reviewed views
 
