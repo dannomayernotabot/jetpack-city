@@ -47,12 +47,14 @@ One worker, an AI assistant (Claude), did the building and every review pass. No
 - **Round 9**, 12 random streets: nothing obvious.
 
 Random streets were drawn by a script from the named streets in OpenStreetMap, without choosing. Repeats were left out of the last two rounds.
-BLIND
+
+- **Blind test**: all 14 pictures were matched to their sights before the answers were opened, but by the same assistant that built them. It is not proof that a stranger would know them. A fresh look is welcome.
 
 ## Reviewed views
 
+- Place Royale: nothing stands in front of the fountain. The check compares colours, and pale stone against pale houses scores between 56 and 65 percent.
 - Nantes: the open lawn and pool in front of the castle. The wall in the warning is the castle itself, 100 m away.
-- Trentemoult: Grand Rue is a lane about three metres wide, so walls are meant to be close.
+- Trentemoult: the street is a lane about three metres wide, so walls are meant to be close.
 
 ## What is missing
 
