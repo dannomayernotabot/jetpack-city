@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Landmark } from '../../../src/landmarks';
 import { solid } from '../../../src/landmarks/seattle';
-import { Facade, bar, box, dye, flood, group, join, lathe, made, ngon, prism, type P2, type P3, type Parts } from '../../../src/landmarks/kit';
+import { bar, box, dye, flood, group, join, lathe, made, ngon, prism, type P3, type Parts } from '../../../src/landmarks/kit';
 
 const GRANITE = 0xb9b1a4, LIGHT = 0xcfc8ba, BRONZE = 0x34453e, MARBLE = 0xf0ece2;
 const at = (g: THREE.BufferGeometry, turn: number, r: number, y = 0) => g.translate(0, y, -r).rotateY(turn);
@@ -66,21 +66,7 @@ function fountain() {
   for (let i = 0; i < 20; i++) { const a = i * Math.PI / 10, c = Math.cos(a), s = Math.sin(a); arcs.push([[2.4 * c, 6.8, 2.4 * s], [3.1 * c, 2.2, 3.1 * s], 0.5]); if (i % 2) arcs.push([[7.9 * c, 1.4, 7.9 * s], [5.6 * c, 2.3, 5.6 * s], 1.7]); }
   return group(made(p, 'stone'), solid(bronze, 0.42, 0.55), made(lady().map((g) => g.scale(1.05, 1.05, 1.05).translate(0, 7.85, 0)), 'stone'), pool, water(arcs));
 }
-/** The house on the east side. The map joins it to a low shop, which would leave its whole front without windows. */
-export const HOUSE: P2[] = [[-1.3, -14.7], [-12, -9.2], [-5.4, 4.1], [-0.4, 14.6], [12.7, 7.8], [6.7, -1.6]];
-function house() {
-  const walls = new Facade(), c: P2 = [0, 1].map((k) => HOUSE.reduce((s, p) => s + p[k], 0) / HOUSE.length) as P2, to = (t: number) => HOUSE.map(([x, z]): P2 => [c[0] + (x - c[0]) * t, c[1] + (z - c[1]) * t]);
-  walls.ring(HOUSE, 0, 16.4, { style: 'plaster', colour: 0xded6c4, bay: 2.9, floor: 3.3, shop: true, seed: 0.37 });
-  const trim: Parts = [prism(to(1.03), 16.2, 16.8, 0xefe9db), prism(to(1.012), 4, 4.3, 0xefe9db)], slate: Parts = [prism(to(1), 16.8, 20, 0x515c66, to(0.87)), prism(to(0.87), 20, 21, 0x515c66, to(0.5))];
-  for (let i = 0; i < HOUSE.length; i++) {
-    const a = HOUSE[i], b = HOUSE[(i + 1) % HOUSE.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.floor(l / 3.4); if (l < 6) continue;
-    for (let k = 0; k < n; k++) { const t = (k + 0.5) / n, x = c[0] + (a[0] + (b[0] - a[0]) * t - c[0]) * 0.95, z = c[1] + (a[1] + (b[1] - a[1]) * t - c[1]) * 0.95, turn = -Math.atan2(b[1] - a[1], b[0] - a[0]); trim.push(dye(box(1.3, 2.1, 1.5).rotateY(turn).translate(x, 17.9, z), 0xe6dfcd)); slate.push(dye(box(0.85, 1.5, 1.6).rotateY(turn).translate(x, 17.8, z), 0x28323a)); }
-  }
-  for (const t of [0.3, -0.35]) trim.push(dye(box(0.9, 3.4, 2, c[0] + t * 12, 21.5, c[1] - t * 9), 0xb0765a));
-  return group(walls.mesh(), made(trim, 'stone'), made(slate, 'slate'));
-}
 export default [
-  { name: 'Place Royale, east side', lat: 47.214563, lon: -1.557869, look: 0, build: house },
   { name: 'Place Royale', lat: 47.214487, lon: -1.558346, look: 178, body: [ngon(10, 16)], build: fountain,
     move(o, _, night) { flood(o, night, 0x7f9cff, 0.55, 9); } },
 ] satisfies Landmark[];

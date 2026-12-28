@@ -35,8 +35,6 @@ export default [
   }),
   ...from(() => import('./places/royale'), 700, {
     name: 'Place Royale', lat: 47.214487, lon: -1.558346, look: 178, body: [ngon(9.9, 16)], frontage: { width: 0, noParking: 30, free: [[0, 0, 15]] },
-  }, {
-    name: 'Place Royale, east side', lat: 47.214563, lon: -1.557869, look: 0, clear: 4, body: [[[-1.3, -14.7], [-12, -9.2], [-5.4, 4.1], [-0.4, 14.6], [12.7, 7.8], [6.7, -1.6]]],
   }),
   ...from(() => import('./places/graslin'), 900, {
     name: 'Théâtre Graslin', lat: 47.213646, lon: -1.562223, look: 181.3, clear: 3,
@@ -66,4 +64,8 @@ export default [
   ...from(() => import('./places/anneaux'), 1500, {
     name: 'Les Anneaux de Buren', lat: 47.20276, lon: -1.57249, look: 294.8, body: Array.from({ length: 18 }, (_, i) => rect(0.9, 1.6, (i - 8.5) * 27, 0)),
   }),
+  ...from(() => import('./places/houses'), 1200,
+    { name: 'Place Royale, east side', lat: 47.214563, lon: -1.557869, look: 0, clear: 4, body: [[[-1.3, -14.7], [-12.0, -9.2], [-0.4, 14.6], [12.7, 7.8]]] },
+    { name: 'Rue de Strasbourg, north end', lat: 47.219552, lon: -1.55402, look: 0, clear: 4, body: [[[0.4, 19.1], [18.2, 7.4], [-3.7, -18.7], [-17.0, -10.7]]] },
+  ),
 ] satisfies Landmark[];
