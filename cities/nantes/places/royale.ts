@@ -68,5 +68,5 @@ function fountain() {
 }
 export default [
   { name: 'Place Royale', lat: 47.214487, lon: -1.558346, look: 178, body: [ngon(11.2, 8, Math.PI / 8)], build: fountain,
-    move(o, _, night) { flood(o, night, 0x7f9cff, 0.55, 9); } },
+    move(o, _, night) { flood(o, night, 0x4a66ff, 0.3, 11); } },
 ] satisfies Landmark[];

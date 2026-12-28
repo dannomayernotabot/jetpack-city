@@ -7,7 +7,7 @@ export default {
   stops: [
     { name: 'Château des ducs de Bretagne', kind: 'Castle', lat: 47.21610, lon: -1.55060, look: 85, exact: true, up: 6 },
     { name: 'Cathédrale Saint-Pierre-et-Saint-Paul', kind: 'Church', lat: 47.21820, lon: -1.55150, look: 76, exact: true, up: 25 },
-    { name: 'Place Royale', kind: 'Square', lat: 47.21418, lon: -1.55835, look: 5, exact: true, up: 6 },
+    { name: 'Place Royale', kind: 'Square', lat: 47.21432, lon: -1.55820, look: 330, exact: true, up: 6 },
     { name: 'Basilique Saint-Nicolas', kind: 'Church', lat: 47.21490, lon: -1.55783, look: 5, exact: true, up: 34 },
     { name: 'Théâtre Graslin', kind: 'Stage', lat: 47.21305, lon: -1.56223, look: 0, exact: true, up: 8 },
     { name: 'Tour LU', kind: 'Tower', lat: 47.21596, lon: -1.54684, look: 140, exact: true, up: 15 },
