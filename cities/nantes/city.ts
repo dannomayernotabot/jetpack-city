@@ -16,7 +16,7 @@ export default {
     { name: 'Grue Titan jaune', kind: 'Landmark', lat: 47.20465, lon: -1.56990, look: 12, exact: true, up: 20 },
     { name: 'Les Anneaux de Buren', kind: 'Water', lat: 47.20075, lon: -1.57385, look: 24, exact: true },
     { name: 'Tour Bretagne', kind: 'Tower', lat: 47.21660, lon: -1.55760, look: 335, exact: true, up: 26 },
-    { name: 'Butte Sainte-Anne', kind: 'Viewpoint', lat: 47.20180, lon: -1.57715, look: 136, exact: true, up: 2 },
+    { name: 'Butte Sainte-Anne', kind: 'Viewpoint', lat: 47.20215, lon: -1.57680, look: 130, exact: true },
     { name: 'Trentemoult', kind: 'Neighborhood', lat: 47.19488, lon: -1.58150, look: 57, exact: true, up: 5 },
   ],
 } satisfies City;

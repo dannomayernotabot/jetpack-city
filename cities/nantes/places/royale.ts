@@ -47,7 +47,7 @@ function water(arcs: [P3, P3, number][]) {
 function fountain() {
   const p: Parts = [
     // Two steps, the big round basin, then a smaller one and the granite base in the middle.
-    prism(ngon(11, 8, Math.PI / 8), -0.6, 0.18, LIGHT), prism(ngon(10, 8, Math.PI / 8), -0.6, 0.36, GRANITE),
+    prism(ngon(11.6, 8, Math.PI / 8), -2.4, -0.02, GRANITE), prism(ngon(11, 8, Math.PI / 8), -0.6, 0.18, LIGHT), prism(ngon(10, 8, Math.PI / 8), -0.6, 0.36, GRANITE),
     lathe([[8.5, 0.3], [8.5, 1.05], [8.7, 1.15], [8.7, 1.4], [8, 1.4], [8, 0.8]], GRANITE, 48),
     lathe([[5.2, 0.8], [5.2, 2.05], [5.4, 2.15], [5.4, 2.35], [4.9, 2.35], [4.9, 1.9]], LIGHT, 40),
     prism(ngon(2.3, 8, Math.PI / 8), 0.6, 4.6, GRANITE), prism(ngon(2.55, 8, Math.PI / 8), 4.5, 4.8, LIGHT),
@@ -67,6 +67,6 @@ function fountain() {
   return group(made(p, 'stone'), solid(bronze, 0.42, 0.55), made(lady().map((g) => g.scale(1.05, 1.05, 1.05).translate(0, 7.85, 0)), 'stone'), pool, water(arcs));
 }
 export default [
-  { name: 'Place Royale', lat: 47.214487, lon: -1.558346, look: 178, body: [ngon(10, 16)], build: fountain,
+  { name: 'Place Royale', lat: 47.214487, lon: -1.558346, look: 178, body: [ngon(11.2, 8, Math.PI / 8)], build: fountain,
     move(o, _, night) { flood(o, night, 0x7f9cff, 0.55, 9); } },
 ] satisfies Landmark[];

@@ -2,10 +2,16 @@ import * as THREE from 'three';
 import type { Landmark } from '../../src/landmarks';
 import { ngon, rect, type P2 } from '../../src/landmarks/kit';
 
+// The first land to arrive can be a rough one. Follow it when it gets finer, or a model sinks.
+// dry: how far out the paving starts, where the map has a pool in the middle and would give the height of its floor.
+const settle = (dry: number): Landmark['fit'] => (o, land) => {
+  const { x, z } = o.position, all = (dry ? [[dry, 0], [-dry, 0], [0, dry], [0, -dry]] : [[0, 0]]).map(([i, j]) => land(x + i, z + j)), h = all.filter((v): v is number => v !== null);
+  if (h.length === all.length) o.position.y = h.reduce((a, b) => a + b, 0) / h.length + (dry && 0.25);
+};
 // The streets need clearings and solid outlines before the models arrive.
-const from = (load: () => Promise<{ default: Landmark[] }>, near: number, ...places: Omit<Landmark, 'build' | 'late'>[]): Landmark[] => places.map((place) => ({
+const from = (load: () => Promise<{ default: Landmark[] }>, near: number, ...places: (Omit<Landmark, 'build' | 'late' | 'fit'> & { dry?: number })[]): Landmark[] => places.map(({ dry = 0, ...place }) => ({
   ...place, build: () => new THREE.Group(),
-  late: { near, load: () => load().then((m) => m.default.find((k) => k.name === place.name)!) },
+  late: { near, load: () => load().then((m) => ({ ...m.default.find((k) => k.name === place.name)!, fit: settle(dry) })) },
 }));
 const line = (a: P2, b: P2, w: number): P2[] => { const l = Math.hypot(b[0] - a[0], b[1] - a[1]), u = (b[1] - a[1]) / l * w / 2, v = -(b[0] - a[0]) / l * w / 2; return [[a[0] + u, a[1] + v], [b[0] + u, b[1] + v], [b[0] - u, b[1] - v], [a[0] - u, a[1] - v]]; };
 
@@ -34,7 +40,11 @@ export default [
     body: [[[-12, -37], [-4, -40], [8, -40], [17, -37], [17, 8], [19, 26], [10, 36], [2, 40], [-6, 36], [-15, 26], [-12, 8]]],
   }),
   ...from(() => import('./places/royale'), 700, {
-    name: 'Place Royale', lat: 47.214487, lon: -1.558346, look: 178, body: [ngon(9.9, 16)], frontage: { width: 0, noParking: 30, free: [[0, 0, 15]] },
+    // Its basin covers the pool on the map, on a square that falls two metres to the east.
+    name: 'Place Royale', lat: 47.214487, lon: -1.558346, look: 178, dry: 14, body: [ngon(11.2, 8, Math.PI / 8)],
+    // Nobody sits on the rim of the pool on the map, which is inside this basin.
+    floor: () => { const p = ngon(10, 8, Math.PI / 8).flat(); return { x: 0, z: 0, own: [p], kerbs: [], slabs: [{ p, rgb: 0xb9b1a4, kind: 1, f: { x: 0, z: 0, dx: 1, dz: 0 }, up: 0.1, clear: true }] }; },
+    frontage: { width: 0, noParking: 30, free: [[0, 0, 15]] },
   }),
   ...from(() => import('./places/graslin'), 900, {
     name: 'Théâtre Graslin', lat: 47.213646, lon: -1.562223, look: 181.3, clear: 3,
