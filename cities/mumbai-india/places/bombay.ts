@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { Landmark } from '../../../src/landmarks';
-import { bar, dye, flood, group, lathe, lights, made, ngon, prism, rect, rod, shine, type Made, type Parts, type P2 } from '../../../src/landmarks/kit';
+import { bar, flood, group, lathe, lights, made as finish, ngon, prism as anyPrism, rect, rod, shine, type Made, type Parts, type P2 } from '../../../src/landmarks/kit';
 
 // Bombay Gothic and its neighbours, measured from OpenStreetMap outlines and free photos. Many small stones go into
 // one buffer: face() moves to a wall, so each front is written once, in metres along it, up, and out (negative z).
@@ -31,6 +31,45 @@ const BLOCK = tpl(new THREE.BoxGeometry(1, 1, 1)), /** A ledge on a wall: front,
 /** A triangle over a wall, one metre wide, high and deep. */
 const GABLE = tpl(new THREE.ExtrudeGeometry(new THREE.Shape([[-0.5, 0], [0.5, 0], [0, 1]].map(([x, y]) => new THREE.Vector2(x, y))), { depth: 1, bevelEnabled: false }));
 
+/** Only notes the colour. joined() paints it, so that no piece is copied twice. */
+const dye = (g: THREE.BufferGeometry, colour: number) => { g.userData.tint = colour; return g; };
+/** The kit's prism, but quicker for the outlines without a dent, which are nearly all of them here. */
+function prism(ring: P2[], y0: number, y1: number, colour: number, top: P2[] = ring): THREE.BufferGeometry {
+  const n = ring.length; let around = 0, left = 0, right = 0;
+  for (const p of [ring, top]) for (let i = 0; i < n; i++) {
+    const a = p[i], b = p[(i + 1) % n], c = p[(i + 2) % n], bend = (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]);
+    if (bend > 1e-9) left++; else if (bend < -1e-9) right++; if (p === ring) around += a[0] * b[1] - b[0] * a[1];
+  }
+  if (left && right) return anyPrism(ring, y0, y1, colour, top);
+  const P = new Float32Array((n * 2 + (n - 2) * 2) * 9), N = new Float32Array(P.length), flip = around > 0; let i = 0;
+  const put = (a: P2, ay: number, b: P2, by: number, c: P2, cy: number) => {
+    if (flip) { const q = b, qy = by; b = c; by = cy; c = q; cy = qy; }
+    const ux = b[0] - a[0], uy = by - ay, uz = b[1] - a[1], vx = c[0] - a[0], vy = cy - ay, vz = c[1] - a[1], x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx, s = 1 / (Math.sqrt(x * x + y * y + z * z) || 1);
+    P[i] = a[0]; P[i + 1] = ay; P[i + 2] = a[1]; P[i + 3] = b[0]; P[i + 4] = by; P[i + 5] = b[1]; P[i + 6] = c[0]; P[i + 7] = cy; P[i + 8] = c[1];
+    for (let k = 0; k < 9; k += 3) { N[i + k] = x * s; N[i + k + 1] = y * s; N[i + k + 2] = z * s; } i += 9;
+  };
+  for (let k = 0; k < n; k++) { const j = (k + 1) % n; put(ring[k], y0, ring[j], y0, top[j], y1); put(ring[k], y0, top[j], y1, top[k], y1); }
+  for (let k = 1; k + 1 < n; k++) { put(ring[0], y0, ring[k + 1], y0, ring[k], y0); put(top[0], y1, top[k], y1, top[k + 1], y1); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(N, 3));
+  return dye(g, colour);
+}
+/** One pass over all the small pieces, and then a block of finished ones. Much quicker than merging hundreds of them. */
+function joined(parts: Parts, block: ArrayLike<number>[] = [], length = 0): THREE.BufferGeometry {
+  const size = parts.reduce((n, g) => n + (g.index?.count ?? g.attributes.position.count) * 3, 0), whole = new THREE.BufferGeometry(), paint = new THREE.Color();
+  ['position', 'normal', 'color'].forEach((k, j) => {
+    const out = new Float32Array(size + length); let at = 0;
+    for (const g of parts) {
+      const from = g.attributes[k]?.array, index = g.index?.array, end = at + (index?.length ?? g.attributes.position.count) * 3;
+      if (j === 2 && g.userData.tint !== undefined) { const { r, g: green, b } = paint.setHex(g.userData.tint); for (; at < end; at += 3) { out[at] = r; out[at + 1] = green; out[at + 2] = b; } }
+      else if (index) for (let q = 0; q < index.length; q++) { const v = index[q] * 3; out[at++] = from[v]; out[at++] = from[v + 1]; out[at++] = from[v + 2]; }
+      else { out.set(from, at); at = end; }
+    }
+    if (length) out.set((block[j] as Float32Array).subarray(0, length), at);
+    whole.setAttribute(k, new THREE.BufferAttribute(out, 3));
+  });
+  return whole;
+}
+const made = (parts: Parts, what: Made) => finish([joined(parts)], what);
 /** Big buffers wait here for the next model, as making them takes longer than filling them. */
 const spare: Float32Array<ArrayBuffer>[][] = [];
 class Work {
@@ -54,18 +93,7 @@ class Work {
   /** Call it once everything is in place. */
   parts() {
     if (this.done || (!this.i && !this.more.length)) return this.done ?? this.more;
-    // One pass over all the small pieces is much quicker than merging hundreds of them.
-    const size = this.more.reduce((n, g) => n + (g.index?.count ?? g.attributes.position.count) * 3, 0), whole = new THREE.BufferGeometry();
-    ['position', 'normal', 'color'].forEach((k, j) => {
-      const out = new Float32Array(size + this.i); let at = 0;
-      for (const g of this.more) {
-        const from = g.attributes[k].array, index = g.index?.array;
-        if (index) for (let q = 0; q < index.length; q++) { const v = index[q] * 3; out[at++] = from[v]; out[at++] = from[v + 1]; out[at++] = from[v + 2]; }
-        else { out.set(from, at); at += from.length; }
-      }
-      if (this.i) out.set(this.a[j].subarray(0, this.i), at);
-      whole.setAttribute(k, new THREE.BufferAttribute(out, 3));
-    });
+    const whole = joined(this.more, this.a, this.i);
     if (this.a.length) { spare.push(this.a); this.a = []; }
     return this.done = [whole];
   }
@@ -123,9 +151,9 @@ class Site {
     const f = o.finial ?? h * 0.4; g.push(dye(rod(r * 0.1, 0.03, f, x, y + h - 0.1, z, 6), c), dye(new THREE.SphereGeometry(Math.max(0.16, r * 0.1), 8, 5).translate(x, y + h + f * 0.35, z), c));
   }
   build(stone: Made = 'stone', roof: Made = 'tiles', glow = 0xffb45e) {
-    const parts: THREE.Object3D[] = [made(this.stone.parts(), stone)];
-    if (this.roof.parts().length) parts.push(made(this.roof.parts(), roof));
-    if (this.dark.parts().length) parts.push(made(this.dark.parts(), 'paint'));
+    const parts: THREE.Object3D[] = [finish(this.stone.parts(), stone)];
+    if (this.roof.parts().length) parts.push(finish(this.roof.parts(), roof));
+    if (this.dark.parts().length) parts.push(finish(this.dark.parts(), 'paint'));
     if (this.lit.parts().length) parts.push(lights(this.lit.parts(), glow));
     return group(...parts);
   }
