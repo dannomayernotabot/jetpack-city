@@ -16,7 +16,7 @@ export default [
     name: 'BMC Building', near: 2600, high: true, lat: 18.940664, lon: 72.834292, look: 150, clear: 14,
     body: [[[47.3, 21.7], [22, -41.6], [10, -41.4], [-10, -41.4], [-22, -41.6], [-47.3, 25.6], [-16.7, 39.6], [-11.4, 27.8], [-20.3, 23.8], [-5.8, -19.3], [6.7, -18], [16.2, 4.8], [-1.9, 14.8], [8.6, 39.6], [29.7, 29.8]]], frontage: { width: 0, noParking: 0, free: [[0, -48, 8], [0, -60, 8]] },
   }, {
-    name: 'Rajabai Clock Tower', near: 2600, high: true, lat: 18.929662, lon: 72.830036, look: 270, clear: 9, spots: [[7, 17, 9], [-86, 18, 12]],
+    name: 'Rajabai Clock Tower', near: 2600, high: true, lat: 18.929662, lon: 72.830036, look: 270, clear: 9, spots: [[7, 17, 9], [-86, 18, 12]], frontage: { width: 0, noParking: 0, free: [[2, -30, 9], [4, -45, 9], [7, -60, 9]] },
     body: [rect(12.8, 12.8), rect(47.4, 22, 7.2, 17.6), rect(46, 21, -86.6, 17.8)],
   }, {
     name: 'Bombay High Court', near: 1800, lat: 18.931116, lon: 72.830371, look: 279, clear: 16,
@@ -46,7 +46,7 @@ export default [
     name: 'Haji Ali Dargah', near: 2200, lat: 18.982814, lon: 72.808988, look: 160, clear: 30, spots: [[13, -6, 12], [-6, 17, 9], [20, 4, 9]],
     body: [[[26, 40], [55, -24], [45, -29], [39.5, -32], [37, -26], [31, -29], [29, -38], [18, -44], [-1, -54], [-31, 27], [4, 39]]],
   }, {
-    name: 'Siddhivinayak Temple', near: 1600, lat: 19.016876, lon: 72.830402, look: 234, clear: 12, body: [rect(24, 18)],
+    name: 'Siddhivinayak Temple', near: 1600, lat: 19.016876, lon: 72.830402, look: 234, clear: 12, spots: [[5, -22, 10]], body: [rect(24, 18)],
   }, {
     name: 'Mount Mary Basilica', near: 1300, lat: 19.046565, lon: 72.822642, look: 267, clear: 14, spots: [[0, -15, 14], [4, 18, 12], [-4, -66, 12], [-10, -39, 7], [2, -39, 7], [13, -39, 7]],
     body: [rect(18, 32, -1, -15), rect(30, 34, 0, 13), [[-15.7, -57.8], [-12.7, -58.2], [-11, -69], [-4, -72], [4, -69], [4.7, -58], [7.2, -58.6], [9, -68], [0, -76], [-10, -75], [-17, -66]]],

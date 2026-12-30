@@ -15,10 +15,10 @@ export default {
     { name: 'Taj Mahal Palace', kind: 'Landmark', lat: 18.921849, lon: 72.834262, look: 266, exact: true, up: 12 },
     { name: 'Asiatic Society Town Hall', kind: 'Library', lat: 18.931842, lon: 72.835640, look: 90, exact: true, up: 12 },
     { name: 'Marine Drive', kind: 'Water', lat: 18.9405, lon: 72.8237, look: 350, exact: true, up: 2 },
-    { name: 'Mahalaxmi Dhobi Ghat', kind: 'Neighborhood', lat: 18.98200, lon: 72.82480, look: 30, exact: true, up: -14, lift: 10 },
-    { name: 'Haji Ali Dargah', kind: 'Mosque', lat: 18.98185, lon: 72.80910, look: 345, exact: true, up: 5, lift: 2 },
+    { name: 'Mahalaxmi Dhobi Ghat', kind: 'Neighborhood', lat: 18.98213, lon: 72.82492, look: 12, exact: true, up: -14, lift: 10 },
+    { name: 'Haji Ali Dargah', kind: 'Mosque', lat: 18.981735, lon: 72.808979, look: 348, exact: true, up: 5, lift: 2 },
     { name: 'Siddhivinayak Temple', kind: 'Temple', lat: 19.01665, lon: 72.829847, look: 67, exact: true, up: 15 },
-    { name: 'Bandra–Worli Sea Link', kind: 'Bridge', lat: 19.0417, lon: 72.8186, look: 197, exact: true, up: 5, lift: 5 },
+    { name: 'Bandra–Worli Sea Link', kind: 'Bridge', lat: 19.04176, lon: 72.81853, look: 195, exact: true, up: 6 },
     { name: 'Mount Mary Basilica', kind: 'Church', lat: 19.04650, lon: 72.82209, look: 83, exact: true, up: 17 },
   ],
 } satisfies City;

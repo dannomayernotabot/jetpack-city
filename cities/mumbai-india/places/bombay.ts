@@ -320,7 +320,8 @@ function flora() {
   s.round(core, () => { s.arch(0, 1.25, 1.5, 2.6, { trim: c, round: true, sill: false, deep: 0.35, pane: 0x5a564e }); s.stone.put(DISC, c, 0, 4.55, -0.62, 0.42, 0.42, 1); }); s.face(0, 0);
   const figure = (x: number, y: number, z: number, h: number) => g.push(dye(new THREE.LatheGeometry(([[0.2, 0], [0.24, 0.12], [0.15, 0.45], [0.12, 0.56], [0.2, 0.74], [0.17, 0.82], [0.05, 0.86]] as P2[]).map(([a, b]) => new THREE.Vector2(a * h, b * h)), 9).translate(x, y, z), c), dye(new THREE.SphereGeometry(0.078 * h, 8, 6).translate(x, y + h * 0.92, z), c), dye(bar([x - 0.17 * h, y + 0.75 * h, z], [x - 0.24 * h, y + 0.5 * h, z - 0.08 * h], 0.045 * h, 0.035 * h, 5), c), dye(bar([x + 0.17 * h, y + 0.75 * h, z], [x + 0.2 * h, y + 0.52 * h, z + 0.12 * h], 0.045 * h, 0.035 * h, 5), c));
   for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { g.push(prism(rect(1.1, 1.1, a * 2.3, b * 2.3), 0.7, 1.7, c), dye(new THREE.SphereGeometry(0.6, 9, 4, 0, P * 2, 0, P / 2).scale(1.2, 0.5, 1.2).rotateX(P).translate(a * 2, 5.1, b * 2), c)); figure(a * 2.3, 1.7, b * 2.3, 2); }
-  g.push(lathe([[2.2, 4.8], [2.6, 5.05], [2.7, 5.2], [1.3, 5.2], [1, 5.6], [0.85, 6.3], [1.1, 6.5], [1.7, 6.75], [1.75, 6.9], [0.7, 6.9], [0.5, 7.3], [0.62, 7.5], [0.6, 7.7], [0.05, 7.7]], c, 20)); figure(0, 7.7, 0, 2.5);
+  g.push(lathe([[2.3, 4.8], [2.7, 5], [3.3, 5.35], [3.4, 5.55], [2, 5.55], [1.75, 5.7], [1.6, 6.5], [1.8, 6.7], [2.2, 6.95], [2.25, 7.1], [1.1, 7.1], [0.8, 7.5], [0.95, 8.1], [1.25, 8.3], [1.25, 8.42], [0.6, 8.42], [0.5, 8.7], [0.05, 8.7]], c, 20)); figure(0, 8.7, 0, 2.7);
+  for (let i = 0; i < 8; i++) { const a = i * P / 4; g.push(dye(new THREE.SphereGeometry(0.62, 8, 4).scale(1, 0.55, 1).translate(Math.cos(a) * 3, 5.45, Math.sin(a) * 3), i % 2 ? shade : c), dye(new THREE.SphereGeometry(0.42, 8, 5).scale(1, 1.2, 1).translate(Math.cos(a) * 1.6, 6.15, Math.sin(a) * 1.6), i % 2 ? c : shade)); }
   const o = s.build(); o.add(made(water, 'glass'), made(iron, 'paint')); return o;
 }
 
@@ -543,16 +544,16 @@ function dhobighat() {
   s.stone.more.push(prism(rect(92, 92), -0.8, 0.06, 0x7d7a72)); const water: Parts = [];
   // Pens stand back to back along narrow lanes.
   for (let j = 0; j < 9; j++) {
-    const z = -40 + j * 10; if (j % 3 !== 2) {
+    const z = -40 + j * 10; if (j % 2 === 0) {
       for (let i = 0; i < 26; i++) { const x = -42 + i * 3.3; for (const k of [-1, 1]) { const y = z + k * 1.6; s.stone.box(pick(conc), x, 0, y + k * 1.4, 3.2, 0.85, 0.22); s.stone.box(pick(conc), x + 1.6, 0, y, 0.22, 0.85, 3); if (rnd() < 0.75) water.push(dye(new THREE.PlaneGeometry(3, 2.7).rotateX(-P / 2).translate(x, 0.42, y), pick([0x6f8d94, 0x87a0a3, 0x5d7a86]))); if (rnd() < 0.5) s.dark.box(pick([0x2d6fb8, 0x4a6da0, 0x8d8a84]), x + rnd() - 0.5, 0.1, y + rnd() - 0.5, 0.62, 0.95, 0.62); if (rnd() < 0.35) s.dark.box(pick(cloth), x + rnd() * 1.6 - 0.8, 0.85, y + k * 1.4, 0.9, 0.35, 0.5); } s.stone.box(pick(conc), x, 0, z, 3.3, 1, 0.3); }
     } else for (let x = -40; x < 42;) { // sheds under tin and blue sheets
-      const w = 4 + rnd() * 3.5, d = 5 + rnd() * 2.6, h = 2.7 + (rnd() < 0.4 ? 2.4 : 0), c = pick(tin); s.stone.box(pick([0x9fb4b0, 0xb98f78, 0x8f8a80, 0x6f9fa0, 0xc4b79c]), x + w / 2, 0, z, w * 0.94, h, d * 0.9); s.dark.box(0x2a2c2e, x + w / 2, 0.1, z - d * 0.455, w * 0.4, 2, 0.08); s.roof.box(c, x + w / 2, h + rnd() * 0.2, z, w * 1.1, 0.12, d * 1.1); if (rnd() < 0.5) s.roof.box(pick(tin), x + w / 2 + 1, h + 0.25, z + 0.8, w * 0.6, 0.1, d * 0.6); if (rnd() < 0.3) { s.dark.more.push(dye(rod(0.6, 0.6, 1.3, x + w / 2, h + 0.3, z - 1, 10), 0x26282a)); } x += w + 0.5 + rnd() * 2;
+      const w = 4 + rnd() * 3.5, d = 5 + rnd() * 2.6, h = 3 + rnd() * 1.4 + (rnd() < 0.45 ? 2.2 : 0), c = pick(tin); s.stone.box(pick([0x9fb4b0, 0xb98f78, 0x8f8a80, 0x6f9fa0, 0xc4b79c]), x + w / 2, 0, z, w * 0.94, h, d * 0.9); s.dark.box(0x2a2c2e, x + w / 2, 0.1, z - d * 0.455, w * 0.4, 2, 0.08); s.roof.box(c, x + w / 2, h + rnd() * 0.2, z, w * 1.1, 0.12, d * 1.1); if (rnd() < 0.5) s.roof.box(pick(tin), x + w / 2 + 1, h + 0.25, z + 0.8, w * 0.6, 0.1, d * 0.6); if (rnd() < 0.3) { s.dark.more.push(dye(rod(0.6, 0.6, 1.3, x + w / 2, h + 0.3, z - 1, 10), 0x26282a)); } x += w + 0.5 + rnd() * 2;
     }
   }
   // The lines, tied from pole to pole.
   for (let j = 0; j < 16; j++) {
-    const z = -43 + j * 5.7 + (rnd() - 0.5), y = 4.1 + (j % 3) * 0.75; for (let i = 0; i <= 8; i++) s.dark.box(0x5f5648, -44 + i * 11, 0, z, 0.13, y + 0.4, 0.13);
-    for (const e of [-0.6, 0, 0.6]) { s.dark.box(0xb7b2a6, 0, y, z + e, 88, 0.035, 0.035); let x = -43.4; const kind = rnd(); while (x < 43) { const w = 0.55 + rnd() * 0.75, h = 0.8 + rnd() * 0.9; if (rnd() < 0.72) s.dark.box(kind < 0.45 ? pick(cloth.slice(0, 5)) : pick(cloth), x + w / 2, y - h, z + e + (rnd() - 0.5) * 0.12, w * 0.94, h, 0.05); x += w; } }
+    const z = -43 + j * 5.7 + (rnd() - 0.5), y = 3.7 + (j % 3) * 0.6, off = ((z + 40) % 20 + 20) % 20; if (off > 6.4 && off < 13.6) continue; for (let i = 0; i <= 8; i++) s.dark.box(0x5f5648, -44 + i * 11, 0, z, 0.13, y + 0.4, 0.13);
+    for (const e of [-0.6, 0, 0.6]) { s.dark.box(0xb7b2a6, 0, y, z + e, 88, 0.035, 0.035); let x = -43.4; const kind = rnd(); while (x < 43) { const w = 0.55 + rnd() * 0.75, h = 0.8 + rnd() * 0.9; if (rnd() < 0.72) s.dark.box(kind < 0.35 ? pick(cloth.slice(0, 5)) : pick(cloth), x + w / 2, y - h, z + e + (rnd() - 0.5) * 0.12, w * 0.94, h, 0.05); x += w; } }
   }
   const o = s.build('concrete', 'paint'); o.add(made(water, 'glass')); return o;
 }
