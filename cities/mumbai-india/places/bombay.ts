@@ -31,13 +31,16 @@ const BLOCK = tpl(new THREE.BoxGeometry(1, 1, 1)), /** A ledge on a wall: front,
 /** A triangle over a wall, one metre wide, high and deep. */
 const GABLE = tpl(new THREE.ExtrudeGeometry(new THREE.Shape([[-0.5, 0], [0.5, 0], [0, 1]].map(([x, y]) => new THREE.Vector2(x, y))), { depth: 1, bevelEnabled: false }));
 
+/** Big buffers wait here for the next model, as making them takes longer than filling them. */
+const spare: Float32Array<ArrayBuffer>[][] = [];
 class Work {
-  private a = [0, 1, 2].map(() => new Float32Array(1 << 17)); private i = 0;
+  private a: Float32Array<ArrayBuffer>[] = []; private i = 0; private done?: Parts;
   private x = 0; private z = 0; private cs = 1; private sn = 0; private rgb = new THREE.Color();
   readonly more: Parts = [];
   at(x: number, z: number, turn = 0) { this.x = x; this.z = z; this.cs = Math.cos(turn); this.sn = Math.sin(turn); }
   put({ p, n }: Tpl, colour: number, x: number, y: number, z: number, w: number, h: number, d: number) {
     const m = p.length, { cs, sn } = this; this.rgb.setHex(colour);
+    if (!this.a.length) this.a = spare.pop() ?? [0, 1, 2].map(() => new Float32Array(1 << 17));
     while (this.i + m > this.a[0].length) this.a = this.a.map((o) => { const b = new Float32Array(o.length * 2); b.set(o); return b; });
     const [P, N, C] = this.a, { r, g, b } = this.rgb;
     for (let j = 0, i = this.i; j < m; j += 3, i += 3) {
@@ -48,10 +51,23 @@ class Work {
     this.i += m;
   }
   box(c: number, x: number, y: number, z: number, w: number, h: number, d: number) { this.put(BLOCK, c, x, y + h / 2, z, w, h, d); }
+  /** Call it once everything is in place. */
   parts() {
-    if (!this.i) return this.more;
-    const g = new THREE.BufferGeometry(); ['position', 'normal', 'color'].forEach((k, j) => g.setAttribute(k, new THREE.BufferAttribute(this.a[j].slice(0, this.i), 3)));
-    return [...this.more, g];
+    if (this.done || (!this.i && !this.more.length)) return this.done ?? this.more;
+    // One pass over all the small pieces is much quicker than merging hundreds of them.
+    const size = this.more.reduce((n, g) => n + (g.index?.count ?? g.attributes.position.count) * 3, 0), whole = new THREE.BufferGeometry();
+    ['position', 'normal', 'color'].forEach((k, j) => {
+      const out = new Float32Array(size + this.i); let at = 0;
+      for (const g of this.more) {
+        const from = g.attributes[k].array, index = g.index?.array;
+        if (index) for (let q = 0; q < index.length; q++) { const v = index[q] * 3; out[at++] = from[v]; out[at++] = from[v + 1]; out[at++] = from[v + 2]; }
+        else { out.set(from, at); at += from.length; }
+      }
+      if (this.i) out.set(this.a[j].subarray(0, this.i), at);
+      whole.setAttribute(k, new THREE.BufferAttribute(out, 3));
+    });
+    if (this.a.length) { spare.push(this.a); this.a = []; }
+    return this.done = [whole];
   }
 }
 const DARK = 0x2b2f33;
