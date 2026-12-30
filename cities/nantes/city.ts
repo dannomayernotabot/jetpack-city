@@ -2,7 +2,7 @@ import type { City } from '../../src/city';
 
 export default {
   state: 'soon',
-  author: 'TODO', // Public name. Ask for it at the very end.
+  author: 'danno',
   start: { name: 'Nantes', cc: 'fr', lat: 47.21492, lon: -1.54895, look: 0, exact: true },
   stops: [
     { name: 'Château des ducs de Bretagne', kind: 'Castle', lat: 47.21610, lon: -1.55060, look: 85, exact: true, up: 6 },
