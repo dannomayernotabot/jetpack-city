@@ -39,7 +39,7 @@ jobs:
   game:
     if: ${{ contains(github.event.head_commit.message, 'game]') }}
     runs-on: windows-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
@@ -50,7 +50,7 @@ jobs:
       - uses: actions/setup-node@v7
         with: { node-version: 24, cache: npm }
       - run: npm ci
-      - run: npx vite build
+      - run: npx vite build --minify false
       - run: npm install --no-save --no-package-lock --ignore-scripts playwright-core@1.66.1 --prefix try
       - run: node try/game.mjs "dist:dist#${{ matrix.place }}" try/game 240
       - uses: actions/upload-artifact@v5
