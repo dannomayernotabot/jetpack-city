@@ -32,7 +32,7 @@ for (const r of mine) {
         gl.viewport(0, 0, 4, 4); const a = now(); gl.drawArrays(gl.TRIANGLES, 0, 3); const e = gl.getError(); if (k === 'page') gl.finish(); else gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.FLOAT, px); draws[k] = Math.round(now() - a); if (e) draws[k] += ' e' + e;
       }
       hlsl = [v, f].map((x) => (window.dbg?.getTranslatedShaderSource(x) ?? '').length);
-      if (t2 - t1 > 1500) window.slow = [v, f].map((x) => window.dbg?.getTranslatedShaderSource(x) ?? '');
+      if (t2 - t1 > 1500 || r.keep) window.slow = [v, f].map((x) => window.dbg?.getTranslatedShaderSource(x) ?? '');
     }
     const slow = window.slow; window.slow = undefined; gl.deleteProgram(g); gl.deleteShader(v); gl.deleteShader(f);
     return { compile: Math.round(t1 - t0), link: Math.round(t2 - t1), draws, ok, log, hlsl, slow };
