@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import firstC from '../assets/first-c.webp?url';
 import firstN from '../assets/first-n.webp?url';
-import { phone, plan } from '../machine';
+import { phone, plan, twice } from '../machine';
 import { settled, turn as next } from '../shared/ask';
 import { free } from './lean';
 import type { Unpack, Unpacked } from '../worker/textures';
@@ -54,8 +54,8 @@ const spare: Worker[] = [];
 function rest(w: Worker) {
   w.onmessage = w.onerror = null;
   spare.push(w);
-  // Keep the same deadline across uses. By then the busiest part of the flight is over.
-  setTimeout(() => { const i = spare.indexOf(w); if (i >= 0) { spare.splice(i, 1); w.terminate(); } }, 15000);
+  // Keep the same deadline across uses. By then the busiest part of the flight is over. Direct3D may still be building shaders, and the page would stand still for 3 s.
+  setTimeout(() => { const i = spare.indexOf(w); if (i >= 0) { spare.splice(i, 1); w.terminate(); } }, twice ? 180000 : 15000);
 }
 /** Unpacks one set of pictures and hands it to the shaders when it is complete. */
 function unpack(into: Set_, m: Unpack, turn: number): Promise<void> {

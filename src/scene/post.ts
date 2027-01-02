@@ -179,7 +179,7 @@ export class Post {
       const list = this.programs, left = all.filter((p) => list.includes(p) && !this.has(p)), now = performance.now();
       if (!left.length || now > Math.min(until, enough)) break;
       // What is not needed yet may still join during the flight, but each shader that comes then is a jolt. So they get a few seconds.
-      if (enough === Infinity && left.every((p) => this.firsts.get(p) === LATER)) enough = now + 8000;
+      if (enough === Infinity && left.every((p) => this.firsts.get(p) === LATER)) enough = now + 15000;
       tell?.(1 - left.length / all.length);
     }
     for (const p of all) if (this.firsts.get(p) === LATER) this.firsts.delete(p);
