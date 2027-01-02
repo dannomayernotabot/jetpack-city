@@ -200,3 +200,14 @@ it('measures both slopes of a house beside a shop and rejects a one-sided slope'
   expect(faces[5]).toBeCloseTo(14);
   expect(houses[0].h).toBeCloseTo(10);
 });
+
+it('lowers only guessed heights in Jos and leaves a full storey', () => {
+  const jos = regionFor(9.92, 8.89, 'ng'), lagos = regionFor(6.45, 3.4, 'ng');
+  const height = (region: typeof jos, house: Partial<Raw> = {}) =>
+    readHouses([{ ...outline(20), floors: 0, ...house }], 100, region, 1, () => false, true)[0].h;
+  expect(lagos.low).toBeUndefined();
+  expect(height(jos)).toBeCloseTo(height(lagos) / 2);
+  expect(height(jos, { ...outline(1), floors: 0 })).toBe(2.8);
+  for (const known of [{ hi: 15 }, { measured: 13 }, { floors: 3 }, { civic: 'school' as const }])
+    expect(height(jos, known)).toBe(height(lagos, known));
+});

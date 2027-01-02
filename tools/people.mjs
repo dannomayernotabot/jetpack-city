@@ -10,6 +10,9 @@ const THREE = await import('three'), { FBXLoader } = await import('three/example
 await MeshoptSimplifier.ready;
 
 const WHO = ['Female_Adult_04', 'Female_Adult_07', 'Female_Adult_09', 'Female_Adult_11', 'Female_Adult_14', 'Female_Adult_15', 'Business_Female_02', 'Male_Adult_03', 'Male_Adult_04', 'Male_Adult_05', 'Male_Adult_07', 'Male_Adult_12', 'Male_Adult_18', 'Business_Male_04'];
+/** The people of West African towns: node tools/people.mjs <folder> west. Optional target skin tones are in sRGB. */
+const WEST = [['Male_Adult_12'], ['Male_Adult_18'], ['Male_Adult_04', [87, 57, 40]], ['Business_Male_05', [81, 52, 37]], ['Male_Adult_15', [84, 54, 38]], ['Wood_Male_01', [74, 47, 34]], ['Business_Female_01', [87, 57, 41]], ['Female_Adult_10', [82, 53, 38]], ['Female_Adult_03', [71, 45, 32]], ['Female_Party_02', [82, 53, 38]], ['Female_Adult_06', [89, 58, 41]], ['Medical_Female_01', [72, 45, 33]]];
+const west = process.argv[3] === 'west', cast = west ? WEST : WHO.map((name) => [name]);
 const from = process.argv[2], to = 'src/assets/folk', FRAMES = 24, W = 1536, H = 1024;
 /** Where the three pictures of a person go in the one: left, top, size. */
 const AT = { body: [0, 0, 1024], head: [1024, 0, 512], opacity: [1024, 512, 512] };
@@ -17,12 +20,33 @@ mkdirSync(to, { recursive: true });
 const read = (f) => { const b = readFileSync(`${from}/${f}`); return new FBXLoader().parse(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength), ''); };
 const plain = (n) => n.replace(/^.*?Bip01/, 'Bip01');
 const walks = { f: read('f_walk_neutral.max.fbx'), m: read('m_walk_neutral.max.fbx') };
+/** Gives bare skin another mean colour and keeps its light and shade. White of the eyes, cloth and grey hair have little colour, and stay. */
+function tan(all, garment, cover, tone) {
+  let face = null; // Arms and legs belong to a garment in this picture. They have the hue of the face.
+  const line = (v) => (v / 255) ** 2.2, skin = (k) => {
+    if (!cover[k] || (garment[k] && !face)) return 0;
+    const r = all[k * 4], g = all[k * 4 + 1], b = all[k * 4 + 2], sat = (r - b) / Math.max(r, 1);
+    if (garment[k]) { const s = r + g + b + 1; return s < 90 ? 0 : Math.min(1, Math.max(0, (0.062 - Math.hypot(r / s - face[0], g / s - face[1], b / s - face[2])) / 0.01)); }
+    return r > g && g >= b * 0.92 ? Math.min(1, Math.max(0, (sat - 0.12) / 0.14)) : 0;
+  };
+  // The middle of the face tells the tone.
+  const sum = [0, 0, 0]; let n = 0;
+  const look = (x0, x1, y0, y1) => { for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) { const k = y * W + x; if (all[k * 4] > 90 && skin(k) > 0.6) { for (let c = 0; c < 3; c++) sum[c] += line(all[k * 4 + c]); n++; } } };
+  look(1239, 1321, 60, 100);
+  // A head with a cap or a scarf lies elsewhere in its picture.
+  if (n < 400) { sum.fill(0); n = 0; look(1024, W, 0, 512); }
+  if (!n) throw new Error('no face');
+  const mean = sum.map((v) => (v / n) ** (1 / 2.2)), all3 = mean[0] + mean[1] + mean[2]; face = mean.map((v) => v / all3);
+  const by = tone.map((t, c) => line(t) / (sum[c] / n));
+  for (let k = 0; k < W * H; k++) { const s = skin(k); if (s) for (let c = 0; c < 3; c++) all[k * 4 + c] = 255 * (line(all[k * 4 + c]) * (1 + (Math.min(1, by[c]) - 1) * s)) ** (1 / 2.2); }
+  console.log('  skin', sum.map((v) => Math.round(255 * (v / n) ** (1 / 2.2))).join(), '->', tone.join());
+}
 const { put, write } = packer();
 const people = [];
 /** All people have the same bones, in this order. src/scene/poses.ts knows it too. */
 const BONES = ['Pelvis', 'Spine', 'Spine1', 'Spine2', 'Neck', 'Head', ...['L', 'R'].flatMap((s) => ['Clavicle', 'UpperArm', 'Forearm', 'Hand', ...[0, 1, 2, 3, 4].flatMap((f) => [`Finger${f}`, `Finger${f}1`, `Finger${f}2`]), 'Thigh', 'Calf', 'Foot', 'Toe0'].map((b) => `${s}_${b}`))];
 
-for (const name of WHO) {
+for (const [name, tone] of cast) {
   const o = read(`${name}.fbx`), sex = name.includes('Female') ? 'f' : 'm';
   let mesh; o.traverse((m) => { if (m.isSkinnedMesh) mesh = m; });
   o.updateMatrixWorld(true);
@@ -96,10 +120,11 @@ for (const name of WHO) {
     const p = picture(f, as); for (let y = 0; y < as; y++) all.set(p.subarray(y * as * 4, (y + 1) * as * 4), ((ay + y) * W + ax) * 4);
   }
   covered(index, T, W, H, (k, i) => { cover[k] = 1; if (wear[index[i]]) garment[k] = wear[index[i]]; });
+  if (tone) tan(all, garment, cover, tone);
   const dye = dyed(all, garment, W, H, 1024);
   for (let y = 0; y < 512; y++) for (let x = 1024; x < W; x++) all[(y * W + x) * 4 + 3] = 255;
   spread(all, cover, W, H, 24, (k, e) => (k % W < 1024) === (e % W < 1024), (e) => e % W < 1024);
-  save(all, W, H, `${to}/${id}`);
+  if (!west || tone || !WHO.includes(name)) save(all, W, H, `${to}/${west ? 'west-' : ''}${id}`);
 
   const stride = drift.length() * tall * 0.01;
 
@@ -109,11 +134,11 @@ for (const name of WHO) {
   poses.forEach((pose, f) => keep.forEach((b, i) => { pose[b].decompose(p, q, s); worst = Math.max(worst, Math.abs(s.x - 1), Math.abs(s.y - 1)); move.set([q.x, q.y, q.z, q.w].map((x) => Math.round(x * 32767)).concat([p.x, p.y, p.z].map((x) => Math.round(x * 8192))), (f * keep.length + i) * 7); }));
   const count = M.length;
   people.push({
-    id, sex, count, bones: keep.length, stride: +stride.toFixed(3), light: dye.light, dye: dye.dye,
+    id: west ? `west-${id}` : id, sex, count, bones: keep.length, stride: +stride.toFixed(3), light: dye.light, dye: dye.dye,
     pos: put(new Int16Array(P.map((x) => Math.round(x * 8192)))), nor: put(new Int8Array(N.map((x) => Math.round(x * 127)))), uv: put(new Uint16Array(T.map((x) => Math.round(x * 65535)))), joint: put(new Uint8Array(J)), weight: put(new Uint8Array(K)), wear: put(new Uint8Array(wear.map((w, i) => w + M[i] * 4 + bare[i] * 16))),
     lods: lods.map((l) => put(new Uint16Array(l))), move: put(move),
     joints: put(new Int16Array(keep.flatMap((b) => { const e = new THREE.Matrix4().multiplyMatrices(turn, inv[b].clone().invert()).elements; return [e[12], e[13], e[14]].map((x) => Math.round(x * 8192)); }))),
   });
   console.log(name, id, 'points', count, 'triangles', lods.map((l) => l.length / 3).join('/'), 'bones', keep.length, 'stride', stride.toFixed(2), 'bind error', Math.max(...bindOf.map((m) => Math.max(...m.elements.map((x, i) => Math.abs(x - (i % 5 ? 0 : 1)))))).toFixed(4), 'scale error', worst.toFixed(4), 'uv out', out, 'dye', people.at(-1).dye.join('/'), 'share', dye.share.join('/'));
 }
-write(`${to}/people.bin`, { frames: FRAMES, people });
+write(`${to}/${west ? 'west' : 'people'}.bin`, { frames: FRAMES, people });

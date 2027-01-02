@@ -5,7 +5,7 @@ import { THING } from '../shared/types';
 import { Dogs, prams } from './animals';
 import type { Eye } from './many';
 import { world as shared } from './materials';
-import { Act, Crowd, dress, type Dress, unlike } from './people';
+import { Act, castOf, Crowd, dress, type Dress, unlike } from './people';
 import { type Doing, KID, STRIDE } from './poses';
 import type { Props } from './props';
 import { keepClear, Sitting } from './sitting';
@@ -42,7 +42,7 @@ export class Walkers {
   constructor(private streets: Streets, private props: Props, eye: Eye, private most: number, /** How many wear a jacket. */ readonly chill: number) {
     const winter = !!streets.world.region.snow;
     if (winter && most) void import('./skiwear').then(s => { this.snow = s; this.lifts = s.stations(streets.world.origin); });
-    this.crowd = new Crowd(most + 120, eye, () => { for (let i = 0; i < most; i++) this.all.push(this.blank(i)); }, winter);
+    this.crowd = new Crowd(most + 120, eye, () => { for (let i = 0; i < most; i++) this.all.push(this.blank(i)); }, winter, castOf(streets.world.region.cc));
     this.sitting = new Sitting(streets, this.crowd, chill, most);
     this.group.add(this.crowd.group, this.dogs.mesh, this.prams.mesh);
   }
@@ -180,7 +180,7 @@ export class Walkers {
         const wall = Math.random() < 0.7, o = r.rank ? side * (wall ? r.half + r.walk - 0.35 : r.half + r.verge + 0.55) : off, at = streets.at(p, s, o), face = yawTo(at.dz * side, -at.dx * side) + (Math.random() - 0.5) * 1.4;
         if (streets.paved(r, at.x, at.z) && this.free(at.x, at.z, m, base ? 1.3 : .7) && (!base || !streets.world.push({ x: at.x, z: at.z }, .46))) { this.post(m, at.x, at.z, face, rain && Math.random() < 0.5 ? 'brolly' : one<Doing>(['read', 'read', 'drink', 'pockets', 'folded', 'standR']), p); return; }
       }
-      const run = !snow && !rain && Math.random() < (quiet ? 0.2 : 0.045), t = Math.random(), [a, b] = quiet ? [0.24, 0.31] : [0.05, 0.08];
+      const run = !snow && !rain && Math.random() < (quiet ? 0.2 : 0.045) && !this.crowd.cast[i % this.crowd.cast.length].gown, t = Math.random(), [a, b] = castOf(streets.world.region.cc) === 'west' ? [0.008, 0.03] : quiet ? [0.24, 0.31] : [0.05, 0.08]; // Hardly anybody in West Africa walks a dog on a lead.
       m.way = run ? 'run' : t < (snow ? .065 : a) ? 'leash' : !snow && t < b ? 'push' : rain && t < 0.55 ? 'shelter' : t < 0.32 ? 'stroll' : t < 0.42 ? 'sip' : t < 0.53 ? 'text' : 'walk'; m.job = run ? 'run' : 'walk'; m.rest = one(REST[m.way]!);
       const who = i % this.crowd.cast.length; if (Math.random() < 0.6) m.seed = Math.random(); m.dress = dress(m.seed, this.crowd.cast[who], who, this.chill, run);
       Object.assign(m, { on: p, s, dir, off, x: q.x, z: q.z, y: streets.ground(q.x, q.z), yaw: yawTo(q.dx * dir, q.dz * dir), aside: 0, halt: false, want: run ? 2.5 + Math.random() * 0.8 : (m.way === 'text' ? 0.9 : 1.1) + Math.random() * 0.5 }); m.v = m.want; m.act.to(m.way); return;

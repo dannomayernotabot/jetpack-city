@@ -119,7 +119,7 @@ export class Streets {
   /** How many shops are close by. */
   bustle(x: number, z: number): number {
     const d = this.world.tile(x, z)?.data, at = (v: number) => clamp(Math.floor((v / d!.size) * BUSY), 0, BUSY - 1);
-    return d ? d.busy[at(z - d.z) * BUSY + at(x - d.x)] / 2 : 0;
+    return d ? (d.busy[at(z - d.z) * BUSY + at(x - d.x)] / 2) * (this.world.region.unmapped ?? 1) : 0;
   }
   paved(r: Road, x: number, z: number) { return this.world.onWalk(r, x, z); }
   ground(x: number, z: number) { return this.world.land(x, z) + this.world.rise(x, z); }

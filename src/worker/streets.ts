@@ -4,7 +4,7 @@ import type { Measured } from './local';
 import type { Photo } from './aerial';
 import { LANTERN } from '../../cities/steamboat-springs/lincoln';
 import { hash, clamp, smooth } from '../shared/geo';
-import { blades, standing } from '../shared/street';
+import { blades, standing, WEST_AFRICA } from '../shared/street';
 import { lowland, type Region } from '../shared/region';
 import { RISE, THING, TREE, type Corner, type Named } from '../shared/types';
 import { ARCS, ASPHALT, BLOCK, COURSES, DIRT, DRIVE, GRASS, Ground, HOUSE, LAWN, Mask, PAINT, PLAIN, ROAD, SETTS, SLABS, Surf, TRACK, WATER, WOOD, YARD, PANELS, PEBBLES, STREET } from './geom';
@@ -1082,6 +1082,7 @@ export function furnish(lines: Line[], g: Ground, mask: Mask, names: Names, regi
   /** Whether one of these places beside the street is within pad metres along it, on this side. */
   const by = (l: Line, at: [number, number][], side: number, s: number, pad: number) => at.some(([x, z]) => { const [a, off] = beside(l, x, z); return off * side > 0 && off * side < l.half + 9 && Math.abs(a - s) < pad; });
   const narrow = (l: Line, side: number, s: number) => l.main?.narrow && by(l, l.main.narrow, side, s, 23);
+  const west = WEST_AFRICA.includes(region.cc);
   /** Hydrants, bins, benches and so on, in the strip along the kerb. Where people live there are few, between shops and offices many. */
   const furniture = (l: Line, side: number, taken: number[], r: (k: number, s: number) => number, hydrants?: number[]) => {
     if (l.walk < 1.6) return;
@@ -1092,6 +1093,7 @@ export function furnish(lines: Line[], g: Ground, mask: Mask, names: Names, regi
       if (narrow(l, side, s) || near(l, s, 5.5) || (l.main && by(l, l.main.stops, side, s, 4.2)) || !inside(q) || [-1, 0, 1].some((e) => held(l, s + e, side * (l.half + 0.75), 0.5)) || taken.some((t) => Math.abs(t - s) < 2) || mask.at(q.x, q.z) & (HOUSE | WATER)) continue;
       const reach = l.half + l.walk + 2, w = at(reach), town = (mask.at(w.x, w.z) & BLOCK) !== 0, k = town ? 1 : 0.22, street = yawOf(q.dz * side, -q.dx * side);
       const add = (t: { id: number; r: number; h: number }, o: Spot, turn: number, long = 0) => {
+        if (west && (t === THING.hydrant || t === THING.bin)) return;
         // The feet of a rack or bench can reach past the kerb on a bend.
         for (const e of long ? [-long, 0, long] : [0]) {
           const x = o.x + o.dx * e, z = o.z + o.dz * e;

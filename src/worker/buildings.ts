@@ -127,7 +127,8 @@ export function readHouses(raw: Raw[], size: number, region: Region, seed: numbe
     if (o.lo || cover || o.use === 'small') return o.lo ? o.lo + 3 : cover ? 3.6 : 2.8 + s * 0.6;
     if (o.civic === 'fire') return area < 600 ? 5.4 : 8.8;
     if (o.civic === 'school') return area < 550 || s < .32 ? 4.5 : 8.2;
-    return within(o, area, (o.use === 'house' && area < 260 ? 0 : likely(o, area, s)) || guess(area, s));
+    const h = (o.use === 'house' && area < 260 ? 0 : likely(o, area, s)) || guess(area, s);
+    return within(o, area, region.low ? Math.max(2.8, h * region.low) : h);
   };
   if (ways.length) skywalks(raw, ways, size, edge, o => {
     const area = Math.abs(areaOf(o.rings[0])), mx = (o.x0 + o.x1) / 2, mz = (o.z0 + o.z1) / 2;

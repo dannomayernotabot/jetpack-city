@@ -142,10 +142,11 @@ export function outfit(d: Dress, person: Person, seed: number, ski: boolean, car
   const h = (j: number) => hash(Math.floor(seed * 1e6), j), pick = (p: number[], j: number) => p[Math.floor(h(j) * p.length)];
   const { ink } = d;
   if (!ski) {
+    if (ink[3] === 7) ink[3] = 3;
+    if (person.wrapped) return;
     if (!person.wild && h(20) < .92) d.kit |= bit('beanie');
     if (person.wild) d.kit = (d.kit & ~bit('collar')) | bit('scarf');
     else if (!(d.kit & bit('scarf'))) d.kit |= bit('collar');
-    if (ink[3] === 7) ink[3] = 3;
     return;
   }
   d.kit = bit('collar') | (h(21) < .72 ? bit('goggles') : bit('beanie'));
