@@ -47,17 +47,20 @@ for (let n = 1; n <= +starts; n++) {
   });
   p.on('pageerror', (e) => console.log('ERROR', e.message.slice(0, 200)));
   p.on('console', (m) => { if (/error|warning/.test(m.type()) && !/404/.test(m.text())) console.log('page:', m.text().slice(0, 200)); });
+  const cdp = await c.newCDPSession(p); await cdp.send('Profiler.enable'); await cdp.send('Profiler.setSamplingInterval', { interval: 5000 }); await cdp.send('Profiler.start');
   const t0 = Date.now(); await p.goto(url, { waitUntil: 'commit' });
-  let riding = 0;
+  let riding = 0, flying = 0;
   while (Date.now() - t0 < +most * 1000) {
     const s = await p.evaluate(() => ({ mode: window.ride?.info().mode, now: Math.round(performance.now()), all: window.__programs.length, done: window.__programs.filter((r) => r.done).length, fly: window.ride?.info().fly.toFixed(2), failed: document.body.classList.contains('stuck') })).catch((e) => ({ mode: 'broken ' + e.message.slice(0, 80) }));
     console.log(Math.round((Date.now() - t0) / 1000) + ' s', JSON.stringify(s));
     if (s.failed) break;
+    if (s.mode === 'flying' && !flying) flying = Date.now(); if (flying && !slow && angle !== 'metal' && Date.now() - flying > 30000) break;
     if (s.mode === 'riding' && !riding) riding = Date.now(); if (riding && Date.now() - riding > 10000) break;
     await rest(5000);
   }
-  const r = await p.evaluate(() => ({ stood: window.__stood, held: window.__held, said: window.__said, gaps: window.__gaps, card: window.__card, marks: performance.getEntriesByType('mark').map((m) => [m.name, Math.round(m.startTime)]), list: window.__programs.map((r, i) => ({ i, name: /#define SHADER_NAME (.*)/.exec(r.fs)?.[1] ?? '?', at: r.at, done: r.done, drawn: r.drawn, size: r.fs.length })) }));
+  const r = await p.evaluate(() => ({ now: performance.now(), stood: window.__stood, held: window.__held, said: window.__said, gaps: window.__gaps, card: window.__card, marks: performance.getEntriesByType('mark').map((m) => [m.name, Math.round(m.startTime)]), list: window.__programs.map((r, i) => ({ i, name: /#define SHADER_NAME (.*)/.exec(r.fs)?.[1] ?? '?', at: r.at, done: r.done, drawn: r.drawn, size: r.fs.length })) }));
   writeFileSync(`${out}/game${n}.json`, JSON.stringify(r));
+  await Promise.race([cdp.send('Profiler.stop').then(({ profile }) => writeFileSync(`${out}/game${n}.cpuprofile`, JSON.stringify(profile))), rest(60000)]).catch((e) => console.log('no profile', e.message));
   await p.screenshot({ path: `${out}/game${n}.png`, timeout: 60000 }).catch((e) => console.log('no picture', e.message.slice(0, 80)));
   // Only until somebody rides away: without a graphics card each picture of the flight takes a second there.
   const ready = (r.marks.find((m) => m[0] === 'city: ready')?.[1] ?? 1e9) + 3000, list = (a) => a.filter((m) => m[0] < ready).map((m) => `${m[1]} ms at ${m[0]}`).join(' | ') + `, and ${a.filter((m) => m[0] >= ready).length} in the flight`;
