@@ -291,7 +291,7 @@ async function paddle() {
     const s = await launch('here', c);
     if (turn !== turnOfCity) { s?.close(); return; }
     if (!s) { ui.riding(true); ui.say(CALM); return; }
-    embark(s, c); post.prepare(far, farCamera, near, camera, rider.rig); await within(post.finished(phone ? 12000 : 5000), phone ? 13000 : 6000); // a phone that builds one shader with each picture would sit here for a minute
+    embark(s, c); post.prepare(far, farCamera, near, camera, rider.rig); await (phone ? within(post.finished(12000), 13000) : post.finished()); // a phone that builds one shader with each picture would sit here for a minute
     // The first pictures of the sea are the slow ones. They are drawn already, behind the cover.
     await within(pictures(phone ? 16 : 6), 3000);
     if (turn !== turnOfCity || surf !== s) return;
@@ -357,7 +357,7 @@ function closeCity() {
 
 /** For shots/load.mjs and the browser's own tools: when each step of a start was done. */
 const passed = (name: string) => performance.mark(`city: ${name}`);
-const PATIENCE = 'Preparing the graphics for this computer. That takes a little longer the first time…';
+const PATIENCE = 'Preparing the graphics. This takes a little longer the first time…';
 async function load({ result, aim, surf: out, ...place }: Place) {
   const wasAlpine = city?.world.region.alpine;
   closeCity();

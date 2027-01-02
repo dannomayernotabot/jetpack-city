@@ -42,8 +42,8 @@ export class Post {
   private n = 0; private still = 0; private fresh = true; private view = new THREE.Matrix4(); private proj = new THREE.Matrix4(); private place = new THREE.Vector3(); private ahead = new THREE.Vector3(); private light: unknown = null;
 
   constructor(private renderer: THREE.WebGLRenderer) {
-    this.step = plan.step; this.aside = !phone || !!renderer.extensions.get('KHR_parallel_shader_compile');
-    renderer.domElement.addEventListener('webglcontextlost', () => { this.pending = null; this.practised = false; this.needs = new WeakMap(); });
+    this.step = plan.step; this.aside = (!phone && !twice) || !!renderer.extensions.get('KHR_parallel_shader_compile');
+    renderer.domElement.addEventListener('webglcontextlost', () => { this.pending = null; this.practised = false; this.needs = new WeakMap(); this.firsts.clear(); });
     // The timer extension, its queries and the previous frame belong to the old context.
     renderer.domElement.addEventListener('webglcontextrestored', () => { this.clock = new Clock(renderer); this.fresh = true; });
     this.clock = new Clock(renderer);
@@ -160,7 +160,7 @@ export class Post {
   /** Waits until the graphics card has everything it was asked for. The page goes on meanwhile, and a slow computer gets all the time it needs, because whatever is drawn too early stops the page until it is there. */
   async finished(most = 3e5, tell?: (share: number) => void) {
     const all = this.programs.slice(), until = performance.now() + most; let enough = Infinity;
-    for (void this.fetch(); !this.renderer.getContext().isContextLost(); await rest(16)) {
+    for (void this.again(); !this.renderer.getContext().isContextLost(); await rest(16)) {
       const list = this.programs, left = all.filter((p) => list.includes(p) && !this.has(p)), now = performance.now();
       if (!left.length || now > Math.min(until, enough)) break;
       // What is not needed yet may still join during the flight, but each shader that comes then is a jolt. So they get a few seconds.
@@ -182,23 +182,24 @@ export class Post {
   get built() { const all = this.programs; return all.length ? all.filter((p) => this.has(p)).length / all.length : 1; }
 
   /** Shaders that fill two pictures and were not drawn yet: NOW for those that the first picture needs, LATER for those that may join during the flight. Empty except on Direct3D. */
-  private firsts = new Map<Program, typeof NOW | typeof LATER>(); private fetching = false; private spot?: THREE.WebGLRenderTarget;
+  private firsts = new Map<Program, typeof NOW | typeof LATER>(); private busily = false; private spot?: THREE.WebGLRenderTarget;
   private note(part: THREE.Object3D, later = false) {
-    if (twice) part.traverse((o) => { const m = (o as THREE.Mesh).material; for (const q of Array.isArray(m) ? m : m ? [m] : []) for (const p of (this.renderer.properties.get(q) as { programs?: Map<string, Program> }).programs?.values() ?? []) if (!this.met.has(p)) { this.met.add(p); this.firsts.set(p, later ? LATER : NOW); } });
+    if (twice) part.traverse((o) => { for (const q of [(o as THREE.Mesh).material ?? []].flat()) for (const p of (this.renderer.properties.get(q) as { programs?: Map<string, Program> }).programs?.values() ?? []) if (!this.met.has(p)) { this.met.add(p); this.firsts.set(p, later ? LATER : NOW); } });
   }
   private met = new WeakSet<Program>();
   /** Has Direct3D build each of them for two pictures as soon as it is there, one after the other, long before anybody sees it. All at once in the first picture they would stop the page for as long as all of them take. */
-  private async fetch() {
-    if (this.fetching) return;
-    this.fetching = true;
+  private async again() {
+    if (this.busily) return;
+    this.busily = true;
     for (const gl = this.renderer.getContext() as WebGL2RenderingContext; this.firsts.size && !gl.isContextLost();) {
-      const list = this.programs; for (const p of this.firsts.keys()) if (!list.includes(p) || this.shown.has(p)) this.firsts.delete(p);
+      const list = this.programs; for (const p of this.firsts.keys()) if (!list.includes(p)) this.firsts.delete(p);
       const all = [...this.firsts.keys()].filter((p) => p.isReady()), p = all.find((p) => this.firsts.get(p) === NOW) ?? all[0];
       if (!p) { await rest(16); continue; }
-      await this.idle(gl); this.once(p, gl);
+      await this.idle(gl);
+      try { if (this.programs.includes(p)) this.once(p, gl); } catch (e) { console.warn('shader', e); }
       await this.idle(gl); this.firsts.delete(p);
     }
-    this.fetching = false;
+    this.busily = false;
   }
   /** Draws one corner with a shader into two pictures of a single point. */
   private once(p: Program, gl: WebGL2RenderingContext) {
@@ -262,7 +263,8 @@ export class Post {
     const fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0), until = performance.now() + 3e5;
     gl.flush();
     if (fence) {
-      while (performance.now() < until && gl.clientWaitSync(fence, 0, 0) === gl.TIMEOUT_EXPIRED) await rest(10);
+      // In a page that nobody sees each rest takes a second, and nobody minds if it stands still.
+      while (!document.hidden && performance.now() < until && gl.clientWaitSync(fence, 0, 0) === gl.TIMEOUT_EXPIRED) await rest(10);
       gl.deleteSync(fence);
     }
   }
@@ -328,7 +330,7 @@ export class Post {
       }
       if (!ok) wait.push(o);
     }
-    if (!more) for (const p of added) this.shown.add(p);
+    if (!more) for (const p of added) { this.shown.add(p); this.firsts.delete(p); }
     return { wait, added };
   }
 
