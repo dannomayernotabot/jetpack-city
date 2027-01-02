@@ -99,6 +99,12 @@ export interface Plan { ways: Way[]; tunnels?: Way[]; tracks?: Way[]; cut?: (x: 
 const ABOVE = 5;
 const NONE: Plan = { ways: [], raise() {}, finish: () => [] };
 
+/** The next four tiles in the direction of a line that crosses more than half of its own. */
+function ahead(p: number[], end: number, each: (x: number, y: number) => void) {
+  const from = p.length - 2 - end, dx = p[end] - p[from], dy = p[end + 1] - p[from + 1], most = Math.max(Math.abs(dx), Math.abs(dy)), far = EXT / most;
+  if (most > EXT / 2) for (let n = 1; n < 5; n++) each(Math.floor((p[end] + dx * far * n) / EXT), Math.floor((p[end + 1] + dy * far * n) / EXT));
+}
+
 /** The bridges of one tile with their heights. Long bridges are followed into the tiles around until they reach land. */
 export async function planBridges(tx: number, ty: number, unit: number, tiles: MapTiles, elev: Elevation, area: (VectorTile | null)[], rails: number[][], missing: () => void, pathsBelow = false, keepWay?: (w: Way) => boolean, frontage = false, under?: Passages): Promise<Plan> {
   const all: { t: Sheet; own: boolean }[] = [], seen = new Set<string>(), lost = new Set<string>(), size = EXT * TILES, reach = 450 / unit, until = performance.now() + 1800;
@@ -119,9 +125,17 @@ export async function planBridges(tx: number, ty: number, unit: number, tiles: M
   const found = [...seeds, ...bridges.filter((w) => !seeds.includes(w))];
   let ways = connected(found, seeds.length);
   // Follows whatever hangs together with these bridges, so that the tiles on both sides of an edge see the same ones. An elevated railway runs through half a city; its height depends only on what is near.
+  const shores = new Map<Way, Promise<boolean>[]>();
+  // The heights at both ends come while the map is still on its way.
+  const ashore = () => { for (const w of ways) if (!shores.has(w)) shores.set(w, [0, w.p.length - 2].map((i) => { const h = elev.need(w.p[i] / size, w.p[i + 1] / size, w.p[i] / size, w.p[i + 1] / size); h.catch(() => {}); return h; })); };
   for (let go = 0; go < 14; go++) {
     const next = new Set<string>();
-    for (const w of ways) if (!w.metro) for (const i of [0, w.p.length - 2]) for (const o of touching(w.p[i], w.p[i + 1])) if (!seen.has(o)) next.add(o);
+    ashore();
+    for (const w of ways) if (!w.metro) for (const i of [0, w.p.length - 2]) for (const o of touching(w.p[i], w.p[i + 1])) if (!seen.has(o)) {
+      next.add(o);
+      // A bridge that has come this far crosses a wide bay. Ask for the tiles ahead all at once, not one after another.
+      if (go > 1) ahead(w.p, i, (x, y) => void tiles.get(14, x, y).catch(() => {}));
+    }
     if (!next.size || seen.size > 30) break;
     found.push(...(await Promise.all([...next].map(async (o) => { seen.add(o); const [x, y] = o.split('/').map(Number), t = await optional(tiles.get(14, x, y)); if (t === undefined) lost.add(o); return t ? sheetOf(t, x, y, unit, pathsBelow, under).bridges.filter(keep) : []; }))).flat());
     ways = connected(found, seeds.length);
@@ -129,7 +143,8 @@ export async function planBridges(tx: number, ty: number, unit: number, tiles: M
   // Always in the same order, so that every tile works out exactly the same heights.
   ways.sort((a, b) => { for (let i = 0; i < Math.min(a.p.length, b.p.length); i++) if (a.p[i] !== b.p[i]) return a.p[i] - b.p[i]; return a.p.length - b.p.length || a.rank - b.rank; });
   const ground = here.flatMap((s) => keepWay ? s.t.ground.filter(keepWay) : s.t.ground), stands = here.flatMap((s) => s.t.stands), tell = 520 / unit;
-  const heights = await optional(Promise.all([elev.need((tx * EXT - tell) / size, (ty * EXT - tell) / size, ((tx + 1) * EXT + tell) / size, ((ty + 1) * EXT + tell) / size), ...ways.flatMap((w) => [0, w.p.length - 2].map((i) => elev.need(w.p[i] / size, w.p[i + 1] / size, w.p[i] / size, w.p[i + 1] / size)))]), performance.now() + 1800);
+  ashore();
+  const heights = await optional(Promise.all([elev.need((tx * EXT - tell) / size, (ty * EXT - tell) / size, ((tx + 1) * EXT + tell) / size, ((ty + 1) * EXT + tell) / size), ...[...shores.values()].flat()]), performance.now() + 1800);
   if (heights?.includes(false)) missing();
   const raw = (x: number, y: number) => elev.at(x / size, y / size, 1.6), open = (x: number, y: number) => touching(x, y).some((o) => !seen.has(o) || lost.has(o));
 
