@@ -10,8 +10,8 @@ const THREE = await import('three'), { FBXLoader } = await import('three/example
 await MeshoptSimplifier.ready;
 
 const WHO = ['Female_Adult_04', 'Female_Adult_07', 'Female_Adult_09', 'Female_Adult_11', 'Female_Adult_14', 'Female_Adult_15', 'Business_Female_02', 'Male_Adult_03', 'Male_Adult_04', 'Male_Adult_05', 'Male_Adult_07', 'Male_Adult_12', 'Male_Adult_18', 'Business_Male_04'];
-/** The people of West African towns: node tools/people.mjs <folder> west. Optional target skin tones are in sRGB. */
-const WEST = [['Male_Adult_12'], ['Male_Adult_18'], ['Male_Adult_04', [87, 57, 40]], ['Business_Male_05', [81, 52, 37]], ['Male_Adult_15', [84, 54, 38]], ['Wood_Male_01', [74, 47, 34]], ['Business_Female_01', [87, 57, 41]], ['Female_Adult_10', [82, 53, 38]], ['Female_Adult_03', [71, 45, 32]], ['Female_Party_02', [82, 53, 38]], ['Female_Adult_06', [89, 58, 41]], ['Medical_Female_01', [72, 45, 33]]];
+/** The people of West African towns: node tools/people.mjs <folder> west. Optional target skin tones are in sRGB. Then how far from the hue of the face bare arms and legs may be: 0 where the cloth itself is close to it. */
+const WEST = [['Male_Adult_12'], ['Male_Adult_18'], ['Male_Adult_04', [87, 57, 40]], ['Business_Male_05', [81, 52, 37]], ['Male_Adult_15', [84, 54, 38]], ['Wood_Male_01', [74, 47, 34]], ['Business_Female_01', [87, 57, 41]], ['Female_Adult_10', [82, 53, 38]], ['Female_Adult_03', [71, 45, 32]], ['Female_Party_02', [82, 53, 38], 0.12], ['Female_Adult_06', [89, 58, 41], 0], ['Medical_Female_01', [72, 45, 33]]];
 const west = process.argv[3] === 'west', cast = west ? WEST : WHO.map((name) => [name]);
 const from = process.argv[2], to = 'src/assets/folk', FRAMES = 24, W = 1536, H = 1024;
 /** Where the three pictures of a person go in the one: left, top, size. */
@@ -21,12 +21,12 @@ const read = (f) => { const b = readFileSync(`${from}/${f}`); return new FBXLoad
 const plain = (n) => n.replace(/^.*?Bip01/, 'Bip01');
 const walks = { f: read('f_walk_neutral.max.fbx'), m: read('m_walk_neutral.max.fbx') };
 /** Gives bare skin another mean colour and keeps its light and shade. White of the eyes, cloth and grey hair have little colour, and stay. */
-function tan(all, garment, cover, tone) {
+function tan(all, garment, cover, tone, reach = 0.062) {
   let face = null; // Arms and legs belong to a garment in this picture. They have the hue of the face.
   const line = (v) => (v / 255) ** 2.2, skin = (k) => {
     if (!cover[k] || (garment[k] && !face)) return 0;
     const r = all[k * 4], g = all[k * 4 + 1], b = all[k * 4 + 2], sat = (r - b) / Math.max(r, 1);
-    if (garment[k]) { const s = r + g + b + 1; return s < 90 ? 0 : Math.min(1, Math.max(0, (0.062 - Math.hypot(r / s - face[0], g / s - face[1], b / s - face[2])) / 0.01)); }
+    if (garment[k]) { const s = r + g + b + 1; return s < 90 ? 0 : Math.min(1, Math.max(0, (reach - Math.hypot(r / s - face[0], g / s - face[1], b / s - face[2])) / 0.01)); }
     return r > g && g >= b * 0.92 ? Math.min(1, Math.max(0, (sat - 0.12) / 0.14)) : 0;
   };
   // The middle of the face tells the tone.
@@ -46,7 +46,7 @@ const people = [];
 /** All people have the same bones, in this order. src/scene/poses.ts knows it too. */
 const BONES = ['Pelvis', 'Spine', 'Spine1', 'Spine2', 'Neck', 'Head', ...['L', 'R'].flatMap((s) => ['Clavicle', 'UpperArm', 'Forearm', 'Hand', ...[0, 1, 2, 3, 4].flatMap((f) => [`Finger${f}`, `Finger${f}1`, `Finger${f}2`]), 'Thigh', 'Calf', 'Foot', 'Toe0'].map((b) => `${s}_${b}`))];
 
-for (const [name, tone] of cast) {
+for (const [name, tone, reach] of cast) {
   const o = read(`${name}.fbx`), sex = name.includes('Female') ? 'f' : 'm';
   let mesh; o.traverse((m) => { if (m.isSkinnedMesh) mesh = m; });
   o.updateMatrixWorld(true);
@@ -120,7 +120,7 @@ for (const [name, tone] of cast) {
     const p = picture(f, as); for (let y = 0; y < as; y++) all.set(p.subarray(y * as * 4, (y + 1) * as * 4), ((ay + y) * W + ax) * 4);
   }
   covered(index, T, W, H, (k, i) => { cover[k] = 1; if (wear[index[i]]) garment[k] = wear[index[i]]; });
-  if (tone) tan(all, garment, cover, tone);
+  if (tone) tan(all, garment, cover, tone, reach);
   const dye = dyed(all, garment, W, H, 1024);
   for (let y = 0; y < 512; y++) for (let x = 1024; x < W; x++) all[(y * W + x) * 4 + 3] = 255;
   spread(all, cover, W, H, 24, (k, e) => (k % W < 1024) === (e % W < 1024), (e) => e % W < 1024);
