@@ -3,8 +3,10 @@ import pw from 'playwright-core';
 import { createServer } from 'node:http';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
-const [, , file, shard, shards, out] = process.argv, { list } = JSON.parse(gunzipSync(readFileSync(file)).toString()), seen = new Set();
-const mine = list.filter((r) => { const k = r.vs + r.fs; if (seen.has(k)) return false; seen.add(k); return true; }).filter((r, i) => i % +shards === +shard);
+const [, , file, shard, shards, out] = process.argv, { list, rounds } = JSON.parse(gunzipSync(readFileSync(file)).toString()), seen = new Set();
+// With rounds every machine builds all of them that many times, in another order each time: the machines differ by half. One constant changes each time, so that nothing comes from a cache.
+const again = rounds && Array.from({ length: rounds }, (_, k) => list.map((r, i) => ({ ...r, k, sort: Math.sin((i + 1) * (k + 1 + 7 * +shard) * 12.9898), fs: r.fs.replace('#define EPSILON 1e-6', `#define EPSILON 1.0${k}${shard}e-6`) })).sort((a, b) => a.sort - b.sort)).flat();
+const mine = again || list.filter((r) => { const k = r.vs + r.fs; if (seen.has(k)) return false; seen.add(k); return true; }).filter((r, i) => i % +shards === +shard);
 const server = createServer((q, s) => { s.setHeader('content-type', 'text/html'); s.end('<canvas id=c width=64 height=64></canvas>'); }).listen(5599, '127.0.0.1');
 const b = await pw.chromium.launch({ channel: 'chrome', headless: true, args: [`--use-angle=${process.env.ANGLE ?? 'd3d11-warp'}`, '--enable-gpu', '--ignore-gpu-blocklist', '--disable-gpu-shader-disk-cache', '--disable-gpu-watchdog', '--enable-unsafe-swiftshader'] });
 const p = await b.newPage(); p.setDefaultTimeout(600000);
@@ -37,7 +39,7 @@ for (const r of mine) {
     const slow = window.slow; window.slow = undefined; gl.deleteProgram(g); gl.deleteShader(v); gl.deleteShader(f);
     return { compile: Math.round(t1 - t0), link: Math.round(t2 - t1), draws, ok, log, hlsl, slow };
   }, r);
-  all.push({ i: r.i, name: r.name, at: r.at, drawn: r.drawn, glsl: [r.vs.length, r.fs.length], ...o });
+  all.push({ k: r.k, i: r.i, name: r.name, at: r.at, drawn: r.drawn, glsl: [r.vs.length, r.fs.length], ...o });
   if (o.link > 700 || !o.ok) console.log(`#${r.i} ${r.name} compile ${o.compile} link ${o.link} draws ${JSON.stringify(o.draws)} ${o.ok ? '' : 'FAILED ' + o.log}`);
 }
 writeFileSync(out, JSON.stringify(all));
