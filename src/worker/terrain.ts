@@ -422,9 +422,15 @@ export function quays(t: Terrain, water: Lake[], mask: Mask, walls: Surf, trim: 
       // The rim lies over the edge of the land, which is cut only roughly.
       const at = (x: number, z: number, y: number, out: number): [number, number, number] => [x + nx * out, y, z + nz * out], high = small ? 0.32 : 0.14, more = 0.12;
       const p0 = [ax - ux * more, az - uz * more], p1 = [bx + ux * more, bz + uz * more];
-      trim.face(at(p0[0], p0[1], ya + high, 0.12), at(p1[0], p1[1], yb + high, 0.12), at(p1[0], p1[1], yb + high, -1), at(p0[0], p0[1], ya + high, -1), [0, 1, 0], rim, PLAIN);
+      // At a sharp corner the land side of the rim reaches on until it meets the next piece.
+      const mitre = (k: number, way: number) => {
+        const n = r.length, m = (k + way * 2 + n) % n, vx = (r[m] - r[k]) * way, vz = (r[m + 1] - r[k + 1]) * way, turn = Math.atan2(ux * vz - uz * vx, ux * vx + uz * vz) * s * way;
+        return turn > 0 ? Math.max(more, Math.min(2, Math.tan(Math.min(turn, 2.3) / 2))) : more;
+      };
+      const e0 = q ? more : mitre(j, -1), e1 = q < parts - 1 ? more : mitre(i, 1), o0 = [ax - ux * e0, az - uz * e0], o1 = [bx + ux * e1, bz + uz * e1];
+      trim.face(at(p0[0], p0[1], ya + high, 0.12), at(p1[0], p1[1], yb + high, 0.12), at(o1[0], o1[1], yb + high, -1), at(o0[0], o0[1], ya + high, -1), [0, 1, 0], rim, PLAIN);
       trim.face(at(p0[0], p0[1], ya - 0.2, 0.12), at(p1[0], p1[1], yb - 0.2, 0.12), at(p1[0], p1[1], yb + high, 0.12), at(p0[0], p0[1], ya + high, 0.12), [nx, 0, nz], rim, PLAIN);
-      if (near) trim.face(at(p0[0], p0[1], ya - 0.1, -1), at(p1[0], p1[1], yb - 0.1, -1), at(p1[0], p1[1], yb + high, -1), at(p0[0], p0[1], ya + high, -1), [-nx, 0, -nz], rim, PLAIN);
+      if (near) trim.face(at(o0[0], o0[1], ya - 0.1, -1), at(o1[0], o1[1], yb - 0.1, -1), at(o1[0], o1[1], yb + high, -1), at(o0[0], o0[1], ya + high, -1), [-nx, 0, -nz], rim, PLAIN);
       // Stop the front wheel at the rim, before the coarse water grid can catch it.
       if (near && !(mask.at(mx + nx * 2.5, mz + nz * 2.5) & ROAD) && !(mask.at(mx, mz) & ROAD) && over(mx, mz, 5) === Infinity) {
         banks.push(ax - nx * 0.6, az - nz * 0.6, bx - nx * 0.6, bz - nz * 0.6);
