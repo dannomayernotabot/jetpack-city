@@ -1,0 +1,50 @@
+name: Shaders on Windows
+
+# Only for the branch that looks into slow starts on Direct3D 11. Not for main.
+on:
+  push:
+    branches: [windows-shaders]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-shaders
+  cancel-in-progress: true
+
+jobs:
+  one-by-one:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5]
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v7
+        with: { node-version: 24 }
+      - run: npm install --no-save --no-package-lock --ignore-scripts playwright-core@1.66.1 --prefix try
+      - run: node try/replay.mjs try/seattle.json.gz ${{ matrix.shard }} 6 try/out-${{ matrix.shard }}.json
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: one-by-one-${{ matrix.shard }}
+          path: try/out-*.json
+
+  game:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v7
+        with: { node-version: 24 }
+      - run: npm install --no-save --no-package-lock --ignore-scripts playwright-core@1.66.1 --prefix try
+      - run: node try/game.mjs https://dannomayernotabot.github.io/jetpack-city/ try/game 300
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: game
+          path: try/game
