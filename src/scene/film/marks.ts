@@ -1,5 +1,7 @@
 import * as THREE from 'three';
+import { twice } from '../../machine';
 import { world } from '../materials';
+import { Pass } from './kit';
 
 // While the city is drawn, every surface also leaves a mark in a second picture: how far it has moved on the screen since the
 // last frame (x, y), and what it is (z: 0 stands still, 1 moves by itself, 1.25 with w = 2 leaves of a tree, 2 belongs to the rider, 3 a wire, which leaves no depth; of what is transparent w is how much its way counts, and the kind is as much smaller). For what stands still the
@@ -46,7 +48,13 @@ chunk.fog_vertex = /* glsl */ `
 #endif`;
 chunk.skinning_vertex = `#if defined(USE_SKINNING) && defined(RIGID)\n  vec3 rest_ = transformed;\n#endif\n${chunk.skinning_vertex}`;
 chunk.fog_pars_fragment += /* glsl */ `
-layout(location = 1) out highp vec4 gMark;
+${twice ? `#if (defined(MOVES) || defined(MIRROR)) && (defined(OPAQUE) || defined(ALPHA_TO_COVERAGE)) // the same question as solid() below
+  #define IN_ONE
+  layout(location = 0) out highp uvec4 gOne; vec4 gColour, gMark;
+  #define gl_FragColor gColour
+#else
+  layout(location = 1) out highp vec4 gMark;
+#endif` : 'layout(location = 1) out highp vec4 gMark;'}
 #if !defined(STANDARD) && !defined(LAMBERT) && !defined(PHONG) && !defined(TOON) // those have it from light.ts
   uniform highp mat4 projectionMatrix;
 #endif
@@ -68,6 +76,11 @@ chunk.fog_fragment = /* glsl */ `
   }
 #else
   gMark = vec4(0.);
+#endif`;
+// The last thing that every shader does. Seen as a broken number the fourth is a little more than one, so a card that takes it for how much a leaf covers draws all of it.
+if (twice) chunk.dithering_fragment += /* glsl */ `
+#ifdef IN_ONE
+  gOne = uvec4(packHalf2x16(gColour.rg), packHalf2x16(vec2(gColour.b, gMark.x)), packHalf2x16(gMark.yz), packHalf2x16(vec2(gMark.w, 1.875)));
 #endif`;
 // Edges of leaves and hair: as many pixels stay as the leaf covers, others in each frame. Over time that is a soft edge.
 chunk.alphatest_fragment = /* glsl */ `
@@ -96,6 +109,53 @@ export const DRIFTED = 'vec3 moved_; { vec3 r = mat3(instanceMatrix) * transform
 /** Lets a material mark its own way. It needs a moved_ in its vertex shader and the uniform uPast. */
 export function moving<M extends THREE.Material>(m: M): M { m.defines = { ...m.defines, MOVES: '1.' }; return m; }
 export const back = { uPast: world.back };
+
+/** Solid things that leave a mark. */
+const solid = (m: THREE.Material) => !m.transparent && !(m instanceof THREE.ShaderMaterial) && !!m.defines && ('MOVES' in m.defines || 'MIRROR' in m.defines);
+/** Everything else that leaves one. What is transparent and stands still writes a mark of zeros, which changes nothing. */
+const leaves = (m: THREE.Material) => !!m.defines && ('MOVES' in m.defines || 'MIRROR' in m.defines) || (m instanceof THREE.ShaderMaterial && m.fragmentShader.includes('gMark'));
+// Such a shader names its picture itself.
+if (twice) for (const M of [THREE.MeshStandardMaterial, THREE.MeshLambertMaterial, THREE.MeshBasicMaterial]) Object.defineProperty(M.prototype, 'glslVersion', { get(this: THREE.Material) { return solid(this) ? THREE.GLSL3 : undefined; } });
+
+const COLOUR = 0, BOTH = 1, ONE = 2;
+/**
+ * Direct3D builds a shader for its first picture, aside. Once it has to fill two, all of it is built again at the first draw, and everything stands still for as long as that takes, for the ground up to a minute.
+ * So there nothing large ever fills two. First comes what stands still, and only its colour is drawn, because the marks are zeros already. Then whatever is solid and leaves a mark writes both into one
+ * picture of whole numbers, the same sixteen bits each, over the same depth, and a tiny shader spreads that over the two. Only the few small ones that are transparent and leave a mark still fill both.
+ */
+export function drawInOne(r: THREE.WebGLRenderer) {
+  const gl = r.getContext() as WebGL2RenderingContext, render = r.render, draw = r.renderBufferDirect, ones = new WeakMap<THREE.WebGLRenderTarget, THREE.WebGLRenderTarget>();
+  const spread = new Pass({ tOne: { value: null } }, /* glsl */ `uniform highp usampler2D tOne; layout(location = 1) out highp vec4 gMark;
+    void main() { uvec4 s = texelFetch(tOne, ivec2(gl_FragCoord.xy), 0); if (s.w == 0u) discard; vec2 b = unpackHalf2x16(s.y); gl_FragColor = vec4(unpackHalf2x16(s.x), b.x, 1.); gMark = vec4(b.y, unpackHalf2x16(s.z), unpackHalf2x16(s.w).x); }`);
+  /** The picture of the city that is being drawn, and what of it is filled right now. */
+  let home: THREE.WebGLRenderTarget | null = null, now = BOTH;
+  const one = (of: THREE.WebGLRenderTarget) => {
+    let t = ones.get(of); if (t) return t;
+    t = new THREE.WebGLRenderTarget(of.width, of.height, { format: THREE.RGBAIntegerFormat, type: THREE.UnsignedIntType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthTexture: of.depthTexture });
+    of.depthTexture!.renderTarget = of; ones.set(of, t); // it still belongs to the other one, and goes with it
+    const gone = () => { of.removeEventListener('dispose', gone); ones.delete(of); t!.dispose(); }; of.addEventListener('dispose', gone);
+    return t;
+  };
+  const fill = (what: number) => {
+    if (what === now || !home) return;
+    const was = now; now = what;
+    if (what === ONE) { const t = one(home); r.setRenderTarget(t); gl.clearBufferuiv(gl.COLOR, 0, [0, 0, 0, 0]); return; }
+    if (was === ONE) {
+      const { autoClear } = r, { autoReset } = r.info; r.setRenderTarget(home); gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]); spread.on.tOne.value = one(home).texture;
+      r.autoClear = r.info.autoReset = false; try { spread.run(r, home); } finally { r.autoClear = autoClear; r.info.autoReset = autoReset; }
+      if (what === BOTH) return;
+    }
+    gl.drawBuffers([gl.COLOR_ATTACHMENT0, what === BOTH ? gl.COLOR_ATTACHMENT1 : gl.NONE]);
+  };
+  r.render = (scene, camera) => {
+    const was = { home, now }, to = r.getRenderTarget(); home = to && to.depthTexture && to.textures.length === 2 ? to : null; now = BOTH;
+    try { render.call(r, scene, camera); fill(BOTH); } finally { ({ home, now } = was); }
+  };
+  r.renderBufferDirect = (camera, scene, g, m, o, group) => { if (home && scene) fill(solid(m) ? ONE : leaves(m) ? BOTH : COLOUR); draw.call(r, camera, scene, g, m, o, group); }; // shadows come without a scene
+  // What leaves a mark comes last, else as three.js has it.
+  r.setOpaqueSort((a, b) => +solid(a.material) - +solid(b.material) || a.groupOrder - b.groupOrder || a.renderOrder - b.renderOrder || a.material.id - b.material.id || (a as unknown as Item).materialVariant - (b as unknown as Item).materialVariant || a.z - b.z || a.id - b.id);
+}
+interface Item { materialVariant: number }
 
 interface Part { was: THREE.Matrix4; shift: THREE.Matrix4; model: THREE.Matrix4; bind: THREE.Matrix4; bindWas: THREE.Matrix4; bones: { value: THREE.Texture | null } }
 /** Whatever hangs below one group: the rider with bike and limbs (what = 2), or a landmark with parts that turn (1). Knows where each part was one frame ago. */

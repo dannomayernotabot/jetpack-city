@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { Air, COVER } from './film/air';
 import { Clock, HALF, Pass, SHEET, SOUND, SPLIT, steps, WHERE } from './film/kit';
 import { Eye, Film, shutter } from './film/lens';
-import { Body } from './film/marks';
+import { Body, drawInOne } from './film/marks';
 import { SHINE } from './film/mirror';
 import { Steady, tremble } from './film/steady';
 import { Sunlit, Touch } from './film/touch';
@@ -11,14 +11,9 @@ import { phone, plan, twice } from '../machine';
 import type { Sky } from './sky';
 import { mirror as forWater, prepareMirror, stir, water } from './water';
 
-interface Program { program: WebGLProgram; isReady(): boolean; getUniforms(): unknown }
-/** What three.js knows about the inputs of a shader: where each goes, its kind, and what it got last. */
-interface Inputs { seq: { addr: WebGLUniformLocation; type?: number; size?: number; cache: number[] }[] }
+interface Program { isReady(): boolean; getUniforms(): unknown }
 const rest = (ms: number) => new Promise<void>((ok) => setTimeout(ok, ms));
 const READY: Program[] = [], kindOf = (o: THREE.Mesh) => (o instanceof THREE.InstancedMesh ? (o.instanceColor ? 2 : 1) : o instanceof THREE.SkinnedMesh ? 3 : 0);
-const NOW = 1, LATER = 2;
-/** The kinds of inputs that are textures: flat, deep, cubes, layers and shadow maps, also of whole numbers. */
-const SAMPLERS = new Set([0x8b5e, 0x8b5f, 0x8b60, 0x8b62, 0x8dc1, 0x8dc4, 0x8dc5, 0x8dca, 0x8dcb, 0x8dcc, 0x8dcf, 0x8dd2, 0x8dd3, 0x8dd4, 0x8dd7]);
 const only = (list: THREE.Object3D[]) => Object.assign(new THREE.Object3D(), { traverse: (f: (o: THREE.Object3D) => void) => list.forEach(f), traverseVisible: () => {} });
 
 /** What the camera is to film. low: the lowest ground around, where haze gathers. me: the rider. dt: seconds since the last picture. */
@@ -42,8 +37,9 @@ export class Post {
   private n = 0; private still = 0; private fresh = true; private view = new THREE.Matrix4(); private proj = new THREE.Matrix4(); private place = new THREE.Vector3(); private ahead = new THREE.Vector3(); private light: unknown = null;
 
   constructor(private renderer: THREE.WebGLRenderer) {
+    if (twice) drawInOne(renderer);
     this.step = plan.step; this.aside = (!phone && !twice) || !!renderer.extensions.get('KHR_parallel_shader_compile');
-    renderer.domElement.addEventListener('webglcontextlost', () => { this.pending = null; this.practised = false; this.needs = new WeakMap(); this.firsts.clear(); });
+    renderer.domElement.addEventListener('webglcontextlost', () => { this.pending = null; this.practised = false; this.needs = new WeakMap(); });
     // The timer extension, its queries and the previous frame belong to the old context.
     renderer.domElement.addEventListener('webglcontextrestored', () => { this.clock = new Clock(renderer); this.fresh = true; });
     this.clock = new Clock(renderer);
@@ -130,7 +126,7 @@ export class Post {
     r.setRenderTarget(this.full);
     r.compile(far, farCamera);
     // During the descent introduce() brings in the nearby meshes a program at a time.
-    if (!flight) { r.compile(near, camera); this.note(near); }
+    if (!flight) r.compile(near, camera);
     r.compile(only([...steps].map((q) => new THREE.Mesh(SHEET, q.material as THREE.Material))), camera, this.nothing);
     this.shadows(near, camera, near);
     r.setRenderTarget(null);
@@ -148,7 +144,7 @@ export class Post {
       if (n !== this.trickles || gl.isContextLost()) return;
       if (top !== near) continue;
       const was = r.getRenderTarget(), part = only([o]);
-      r.setRenderTarget(this.full); r.compile(part, camera, near); r.setRenderTarget(was); this.note(part, true);
+      r.setRenderTarget(this.full); r.compile(part, camera, near); r.setRenderTarget(was);
     }
   }
   private trickles = 0;
@@ -174,15 +170,12 @@ export class Post {
 
   /** Waits until the graphics card has everything it was asked for. The page goes on meanwhile, and a slow computer gets all the time it needs, because whatever is drawn too early stops the page until it is there. */
   async finished(most = 3e5, tell?: (share: number) => void) {
-    const all = this.programs.slice(), until = performance.now() + most; let enough = Infinity;
-    for (void this.again(); !this.renderer.getContext().isContextLost(); await rest(16)) {
-      const list = this.programs, left = all.filter((p) => list.includes(p) && !this.has(p)), now = performance.now();
-      if (!left.length || now > Math.min(until, enough)) break;
-      // What is not needed yet may still join during the flight, but each shader that comes then is a jolt. So they get a few seconds.
-      if (enough === Infinity && left.every((p) => this.firsts.get(p) === LATER)) enough = now + 15000;
+    const all = this.programs.slice(), until = performance.now() + most;
+    for (; !this.renderer.getContext().isContextLost(); await rest(16)) {
+      const list = this.programs, left = all.filter((p) => list.includes(p) && !p.isReady());
+      if (!left.length || performance.now() > until) break;
       tell?.(1 - left.length / all.length);
     }
-    for (const p of all) if (this.firsts.get(p) === LATER) this.firsts.delete(p);
     const list = this.programs; if (this.aside) await this.idle(this.renderer.getContext() as WebGL2RenderingContext); // asking for anything waits for all that was sent before
     for (const [i, p] of all.entries()) if (list.includes(p) && p.isReady()) {
       p.getUniforms();
@@ -191,46 +184,13 @@ export class Post {
     }
   }
   private get programs() { return this.renderer.info.programs as unknown as Program[]; }
-  /** Whether the card has all of a shader. */
-  private has(p: Program) { return p.isReady() && !this.firsts.has(p); }
   /** How much of what the card was asked for is there, from 0 to 1. */
-  get built() { const all = this.programs; return all.length ? all.filter((p) => this.has(p)).length / all.length : 1; }
-
-  /** Shaders that fill two pictures and were not drawn yet: NOW for those that the first picture needs, LATER for those that may join during the flight. Empty except on Direct3D. */
-  private firsts = new Map<Program, typeof NOW | typeof LATER>(); private busily = false; private spot?: THREE.WebGLRenderTarget;
-  private note(part: THREE.Object3D, later = false) {
-    if (twice) part.traverse((o) => { for (const q of [(o as THREE.Mesh).material ?? []].flat()) for (const p of (this.renderer.properties.get(q) as { programs?: Map<string, Program> }).programs?.values() ?? []) if (!this.met.has(p)) { this.met.add(p); this.firsts.set(p, later ? LATER : NOW); } });
-  }
-  private met = new WeakSet<Program>();
-  /** Has Direct3D build each of them for two pictures as soon as it is there, one after the other, long before anybody sees it. All at once in the first picture they would stop the page for as long as all of them take. */
-  private async again() {
-    if (this.busily) return;
-    this.busily = true;
-    for (const gl = this.renderer.getContext() as WebGL2RenderingContext; this.firsts.size && !gl.isContextLost();) {
-      const list = this.programs; for (const p of this.firsts.keys()) if (!list.includes(p)) this.firsts.delete(p);
-      const all = [...this.firsts.keys()].filter((p) => p.isReady()), p = all.find((p) => this.firsts.get(p) === NOW) ?? all[0];
-      if (!p) { await rest(16); continue; }
-      await this.idle(gl);
-      try { if (this.firsts.has(p) && this.programs.includes(p)) this.once(p, gl); } catch (e) { console.warn('shader', e); }
-      await this.idle(gl); this.firsts.delete(p);
-    }
-    this.busily = false;
-  }
-  /** Draws one corner with a shader into two pictures of a single point. */
-  private once(p: Program, gl: WebGL2RenderingContext) {
-    const r = this.renderer, was = r.getRenderTarget(), shape = gl.getParameter(gl.VERTEX_ARRAY_BINDING) as WebGLVertexArrayObject | null, kinds: number[] = [], { seq } = p.getUniforms() as Inputs;
-    r.setRenderTarget(this.spot ??= new THREE.WebGLRenderTarget(1, 1, { count: 2, type: THREE.HalfFloatType, depthTexture: new THREE.DepthTexture(1, 1, THREE.UnsignedIntType) })); r.state.useProgram(p.program); gl.bindVertexArray(null);
-    // Each kind of texture gets one of the last places, where three.js never puts any. A texture of another kind there, and nothing would be drawn. Later three.js has to name all places anew.
-    for (const u of seq) if (u.type && SAMPLERS.has(u.type)) { if (!kinds.includes(u.type)) kinds.push(u.type); gl.uniform1iv(u.addr, new Int32Array(u.size ?? 1).fill(r.capabilities.maxTextures - 1 - kinds.indexOf(u.type))); u.cache.length = 0; }
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
-    gl.bindVertexArray(shape); r.state.useProgram(null!); r.setRenderTarget(was);
-  }
+  get built() { const all = this.programs; return all.length ? all.filter((p) => p.isReady()).length / all.length : 1; }
 
   /** The card still has to put each shader together with its input and output the first time it draws. Let it do that while the streets load. */
   async rehearse(near: THREE.Scene, camera: THREE.Camera, samples: THREE.Group, weather: THREE.Points[]) {
     const r = this.renderer, gl = r.getContext() as WebGL2RenderingContext, scene = new THREE.Scene();
     r.setRenderTarget(this.full); r.compile(only([...samples.children, ...weather]), camera, near); r.setRenderTarget(null); gl.flush();
-    for (const o of [...samples.children, ...weather]) this.note(o);
     await this.finished();
     if (samples.parent?.parent !== near) return;
     scene.environment = near.environment; scene.fog = near.fog;
@@ -317,7 +277,7 @@ export class Post {
     const fresh = late.filter((o) => this.wears(o).some(({ m }) => !this.needs.get(m)?.[kindOf(o)]));
     if (fresh.length) {
       const part = only(fresh);
-      r.compile(part, camera, scene); this.note(part, true); this.shadows(scene, camera, part);
+      r.compile(part, camera, scene); this.shadows(scene, camera, part);
       for (const o of fresh) for (const { m } of this.wears(o)) {
         const all = this.needs.get(m) ?? [], { programs } = r.properties.get(m) as { programs?: Map<string, Program> };
         all[kindOf(o)] ??= [...programs?.values() ?? []]; this.needs.set(m, all);
@@ -332,7 +292,7 @@ export class Post {
         const all = this.needs.get(m)!, left = all[kind].filter((p) => !this.shown.has(p));
         if (!left.length) { all[kind] = READY; continue; }
         for (const p of left) {
-          if (ask && !added.has(p) && (shade || (!flying && this.aside && !twice) || !added.size) && p.isReady()) { p.getUniforms(); if (shade) this.shown.add(p); else added.add(p); }
+          if (ask && !added.has(p) && (shade || (!flying && this.aside) || !added.size) && p.isReady()) { p.getUniforms(); if (shade) this.shown.add(p); else added.add(p); }
           if (!added.has(p) && !this.shown.has(p)) ok = false;
         }
         if (!ok || shade) continue;
@@ -345,7 +305,7 @@ export class Post {
       }
       if (!ok) wait.push(o);
     }
-    if (!more) for (const p of added) { this.shown.add(p); this.firsts.delete(p); }
+    if (!more) for (const p of added) this.shown.add(p);
     return { wait, added };
   }
 
@@ -445,7 +405,7 @@ export class Post {
     p[10] = SPLIT * p[10] + (1 - SPLIT); p[14] *= SPLIT;
     part('city', () => {
       r.setRenderTarget(this.full);
-      r.clear();
+      r.clear(); gl.clearBufferfv(gl.COLOR, 1, [0, 0, 0, 0]); // what stands still need not write its mark then, see marks.ts
       gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.NONE]); gl.depthRange(SPLIT, 1);
       r.render(s.far, farCamera);
       gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]); gl.depthRange(0, 1);

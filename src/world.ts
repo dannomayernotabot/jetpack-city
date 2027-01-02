@@ -1242,6 +1242,7 @@ function mixPaints(snow = false): Record<string, THREE.Material> {
   const out: Record<string, THREE.Material> = {};
   for (const [k, s] of Object.entries(STEP)) out[k] = surface(s!, k === 'roof' ? THREE.DoubleSide : THREE.FrontSide);
   Object.assign(out, { wall: front(), water: waterMaterial(), woods: treetops(), wood: surface(2.3), farWall: front(), farRoof: surface(0, THREE.DoubleSide) });
+  delete out.farRoof.defines!.MIRROR; // out there nobody asks for wet roofs
   if (snow) for (const [name, m] of Object.entries(out)) {
     if (name !== 'wall' && name !== 'farWall') frost(m, name === 'water' || name === 'woods' ? name : 'ground');
   }
