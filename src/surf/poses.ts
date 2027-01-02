@@ -4,7 +4,7 @@ import type { Lines } from './board';
 import type { Frame } from './frame';
 import type { Place } from './place';
 import { type Reach, Rig, type Skeleton, type Step } from './rig';
-import type { Moment, Spot, Surfer } from './types';
+import type { Moment, Spot, Surfer, Wave } from './types';
 
 // How the surfer holds himself. A posture is a row of some sixty numbers: where the hips are, how back and shoulders are turned, where
 // each hand and each foot belongs. Every moment asks for one, mixed from a few that were written down by hand, and a spring on each
@@ -47,10 +47,14 @@ const P = {
   snapHeels: write({ hips: [-0.2, 0.56, -0.13], pelvis: [26, 26, -4], chest: [-22, 34, -10], right: { at: [0.22, 0.14, -0.4], pole: [0.9, -0.4, 0.2] }, left: { at: [-0.49, 0.0, 0.13], pole: [-0.2, -0.7, 0.6] } }),
   snapToes: write({ hips: [0.0, 0.55, -0.1], pelvis: [80, 4, 6], chest: [102, 0, 10], right: { at: [0.46, 0.02, 0.16], pole: [0.2, -0.7, 0.6] }, left: { at: [0.0, 0.1, -0.46], pole: [-0.9, -0.4, 0.2] } }),
   slide: write({ hips: [-0.14, 0.5, -0.14], pelvis: [44, 30, 0], chest: [18, 38, 0], right: { at: [0.44, 0.16, -0.06] }, left: { at: [-0.45, 0.1, -0.16] } }),
-  /** Under the roof, facing the wave: folded up, the front hand leads the way out. */
-  tube: write({ hips: [-0.2, 0.4, 0.06], pelvis: [52, 44, 0], chest: [32, 62, 0], right: { at: [0.44, 0.0, -0.08], palm: [0.5, -0.5, -0.6], curl: 0.08 }, left: { at: [-0.14, -0.08, -0.5], curl: 0.1 } }),
-  /** With the wave in the back: one knee drops, the back hand holds the edge, the front one feels the wall. */
-  tubeBack: write({ hips: [-0.05, 0.36, 0.05], pelvis: [44, 46, 6], chest: [26, 66, 12], right: { at: [0.25, -0.4, -0.18], curl: 0.75 }, left: { at: [-0.45, 0.06, -0.12], palm: [-0.6, -0.5, -0.3], curl: 0.08 }, back: { pole: [0.55, 0.15, -0.9] } }),
+  /** Right down at the foot of the wave and hard round, towards the toes: knees and hips go in over the edge, the chest follows them, and the front arm shows the way up. */
+  digToes: write({ hips: [0.05, 0.5, -0.03], pelvis: [62, 26, 0], chest: [44, 42, 0], right: { at: [0.34, -0.3, -0.08], pole: [0.6, -0.5, 0.6] }, left: { at: [-0.24, 0.2, -0.42], pole: [-0.8, -0.5, 0.2] } }),
+  /** The same towards the heels: the hips go out over the edge, the chest comes round to the wave, and the back arm swings across. */
+  digHeels: write({ hips: [-0.15, 0.65, -0.03], pelvis: [40, 26, 0], chest: [8, 38, 4], right: { at: [0.1, 0.03, -0.46], pole: [0.7, -0.7, 0.1] }, left: { at: [-0.36, -0.34, -0.12], pole: [-0.6, -0.4, 0.7] } }),
+  /** Under the roof, facing the wave: knees well bent, the chest low over the front one, the front arm ahead to the way out and the back hand in the wall. */
+  tube: write({ hips: [-0.1, 0.55, -0.04], pelvis: [56, 32, 0], chest: [36, 52, 0], right: { at: [0.42, -0.02, 0.06], palm: [0.5, -0.5, -0.6], curl: 0.08 }, left: { at: [-0.28, 0.16, -0.4], pole: [-0.8, -0.5, 0.2], curl: 0.1 }, back: { pole: [0.45, 0.25, -0.95] } }),
+  /** With the wave in the back: the same, only that the front hand feels the wall and the back arm comes forward over the knee. */
+  tubeBack: write({ hips: [-0.09, 0.55, -0.04], pelvis: [44, 32, 0], chest: [20, 50, 2], right: { at: [-0.02, 0.1, -0.46], pole: [0.8, -0.6, 0.1], curl: 0.1 }, left: { at: [-0.45, 0.06, -0.12], palm: [-0.6, -0.5, -0.3], curl: 0.08 }, back: { pole: [0.45, 0.25, -0.95] } }),
   float: write({ hips: [-0.06, 0.7, -0.02], pelvis: [60, 15, 0], chest: [36, 17, 0], right: { at: [0.45, 0.04, -0.14] }, left: { at: [-0.42, 0.02, -0.26] } }),
   air: write({ hips: [-0.1, 0.44, 0.0], pelvis: [56, 36, 0], chest: [38, 42, 0], right: { at: [0.47, 0.08, -0.02] }, left: { at: [-0.44, 0.05, -0.22] } }),
   reach: write({ hips: [-0.08, 0.68, 0.0], pelvis: [58, 18, 0], chest: [40, 24, 0], right: { at: [0.45, 0.02, -0.12] }, left: { at: [-0.4, -0.02, -0.28] } }),
@@ -144,14 +148,15 @@ export class Poses {
 
     // Somebody who stands still stands upright in the world, and leans in with the speed of a turn, whatever the board does below him.
     if (upright) {
-      const air = s.mode === 'air', pull = air ? 0 : clamp(s.speed * s.rate * wave, -22, 22), steep = smooth(0.7, 0.35, w.set(0, 1, 0).applyQuaternion(this.turn).y), most = air ? 0.16 : 0.5 + 0.35 * steep;
-      v.copy(Y).multiplyScalar(G).addScaledVector(place.right, pull); q.copy(this.turn).invert(); v.applyQuaternion(q); if (v.y < 5.5) v.y = 5.5; v.normalize().lerp(Y, air ? 0.75 : 0.45);
+      const air = s.mode === 'air', pull = air ? 0 : clamp(s.speed * s.rate * wave, -22, 22) * (1 - 0.9 * this.roof), steep = smooth(0.7, 0.35, w.set(0, 1, 0).applyQuaternion(this.turn).y), most = air ? 0.16 : 0.5 + 0.35 * steep;
+      v.copy(Y).multiplyScalar(G).addScaledVector(place.right, pull); q.copy(this.turn).invert(); v.applyQuaternion(q); if (v.y < 5.5) v.y = 5.5; v.normalize().lerp(Y, air ? 0.75 : mix(0.45, mix(0.15, 0.6, smooth(-0.1, 0.35, this.out)), this.roof));
       // Flat on the water there is no way back up.
       if (!air) { v.normalize().applyQuaternion(this.turn); if (v.y < 0.62) { const k = Math.sqrt((1 - 0.62 * 0.62) / Math.max(1 - v.y * v.y, 1e-4)); v.set(v.x * k, 0.62, v.z * k); } v.applyQuaternion(q); }
       to[LEAN] = clamp(Math.atan2(v.x, Math.max(v.y, 0.3)), -most, most) * upright; to[LEAN + 1] = clamp(Math.atan2(-v.z, Math.max(v.y, 0.3)), -0.36, 0.3) * upright;
     }
     // Nobody ever stands quite still.
     if (!this.overboard) { const a = calm ? 0.4 : 1, k = upright * a; to[HIPS + 1] += Math.sin(t * 2.1) * 0.008 * a; to[RIGHT + 1] += Math.sin(t * 1.7 + 1) * 0.03 * k; to[LEFT + 1] += Math.sin(t * 2.3) * 0.028 * k; to[RIGHT + 2] += Math.sin(t * 1.3) * 0.02 * k; to[CHEST + 1] += Math.sin(t * 1.9 + 2) * 0.016 * k; to[CHEST + 2] += Math.sin(t * 1.1) * 0.02 * k; }
+    if (this.roof < 0.99 || s.mode !== 'ride') this.squeeze *= 1 - ease(dt, 4 * (1 - this.roof)); to[LEAN] -= this.squeeze * wave * upright;
     this.springs(dt, quick);
     this.build(s, look, lift, y0, dt);
     this.fresh = false; this.mode = s.mode;
@@ -167,21 +172,23 @@ export class Poses {
     }
     const k = this.fresh ? 1 : ease(dt, 9); this.trim += (nose - this.trim) * k; this.raised += (high - this.raised) * k;
   }
-  private trim = 0; private raised = 0;
+  private trim = 0; private raised = 0; /** How far the lip is over him, 0 to 1. */ private roof = 0; /** How far he has to lean away from the wall, so that neither hips nor head are in it. */ private squeeze = 0; /** Whether the deck looks to the shore, above zero, or to the wave. */ private out = 0; /** How far the board comes out of the water when it lies on its edge. */ private edge = 0;
   /** The place of the group. When a jump begins or ends, the board would snap to another angle: what is missing fades away. */
   private stand(s: Surfer, f: Frame, place: Place, dt: number) {
+    if (this.fresh) this.squeeze = this.dug = 0; if (s.mode !== 'ride') this.dug *= 1 - ease(dt, 9); this.roof += ((s.mode === 'ride' ? smooth(0.02, 0.25, s.tube) : 0) - this.roof) * (this.fresh ? 1 : ease(dt, 6));
     q.copy(place.turn).premultiply(q1.setFromAxisAngle(place.right, this.trim));
     if (this.overboard) { // in the foam everything is counted from level ground
       const a = Math.atan2(-place.ahead.x, -place.ahead.z); if (Math.abs(place.ahead.y) < 0.95 || this.fresh) this.tumble = a; q.setFromAxisAngle(Y, this.tumble);
     }
     // Under a lip the water hangs over, and a turn tips the board further still. Nobody rides upside down: the deck never looks below the horizon.
     else if (s.mode !== 'air' && s.mode !== 'wait' && s.mode !== 'out') {
-      v.set(0, 1, 0).applyQuaternion(q); if (v.y < 0.55) { const y = 0.27 + 0.28 * Math.exp((v.y - 0.55) / 0.28), k = Math.max(0, -v.y); w.set(v.x + f.nx * k, 0, v.z + f.nz * k).normalize().multiplyScalar(Math.sqrt(1 - y * y)).setY(y); q.premultiply(q1.setFromUnitVectors(v, w)); }
+      const low = mix(0.27, 0.8, this.roof), soft = mix(0.28, 0.2, this.roof); v.set(0, 1, 0).applyQuaternion(q); if (v.y < low + soft) { const y = low + soft * Math.exp((v.y - low - soft) / soft), k = Math.max(0, -v.y); w.set(v.x + f.nx * k, 0, v.z + f.nz * k).normalize().multiplyScalar(Math.sqrt(1 - y * y)).setY(y); q.premultiply(q1.setFromUnitVectors(v, w)); }
     }
+    v.set(0, 1, 0).applyQuaternion(q); this.out = v.x * f.nx + v.z * f.nz; const c = v.dot(place.up), rest = s.mode === 'ride' ? Math.sqrt(Math.max(0, 1 - c * c)) * mix(0.06, 0.17, this.roof) : 0; this.edge += (rest - this.edge) * (this.fresh ? 1 : ease(dt, 9));
     if (this.fresh) { this.jolt.identity(); this.dip = this.dipping = this.rise = 0; }
     else if (s.mode !== this.mode) this.jolt.copy(this.was).multiply(q1.copy(q).invert());
     else this.jolt.slerp(still, ease(dt, s.mode === 'fall' ? 7 : 11));
-    this.was.copy(q.premultiply(this.jolt)); this.turn.copy(this.was); this.at.copy(place.at).addScaledVector(place.up, this.raised);
+    this.was.copy(q.premultiply(this.jolt)); this.turn.copy(this.was); this.at.copy(place.at).addScaledVector(place.up, this.raised + this.edge);
     // Legs are springs: what the water does to the board arrives late at the hips.
     if (dt > 1e-4 && !this.fresh) {
       const rise = clamp(v.subVectors(this.at, this.lastAt).dot(this.up.set(0, 1, 0).applyQuaternion(this.turn)) / dt, -9, 9), push = clamp((rise - this.rise) / dt, -45, 45); this.rise += (rise - this.rise) * ease(dt, 25);
@@ -234,29 +241,34 @@ export class Poses {
     toward(to, P.toes, Math.max(0, k)); toward(to, P.heels, Math.max(0, -k));
     const over = smooth(0.2, 0.75, s.heading) * smooth(0.6, 2.2, -s.rate) * smooth(0.4, 0.7, s.s), top = smooth(0.9, 0.99, s.s) * (1 - smooth(0.4, 0.9, Math.abs(s.heading))) * (1 - over);
     toward(to, P.slide, s.slide * 0.8); toward(to, wave > 0 ? P.snapHeels : P.snapToes, over); toward(to, P.float, top);
-    const deep = smooth(0.02, 0.25, s.tube); toward(to, wave > 0 ? P.tube : P.tubeBack, deep);
+    const deep = smooth(0.02, 0.25, s.tube), dig = smooth(0.25, 0.7, s.lean) * smooth(0.6, 0.35, s.s) * (1 - deep); toward(to, wave > 0 ? P.digToes : P.digHeels, dig); this.dug += (dig - this.dug) * ease(dt, 12); toward(to, wave > 0 ? P.tube : P.tubeBack, deep);
     toward(to, P.boost, this.push * 0.85 * (1 - deep) * (1 - 0.7 * Math.abs(k)) * (1 - over)); toward(to, P.claim, up); for (const i of [RIGHT, LEFT]) to[i + 1] += 0.035 * Math.sin(this.glad * 15) * up;
     const h = this.holds[e], low = smooth(0.3, 0.75, s.lean) * smooth(0.6, 0.35, s.s) * (1 - deep) * (1 - up);
     if (deep > 0.01 && m.wave) { // the hand on that side feels the wall
-      this.wall(m, f, h.aim, h.aimPalm); h.to = deep * 0.97 * this.near(e, h.aim); h.aimWay.set(wave * 0.35, 0.5, wave > 0 ? 0.25 : -0.7); h.fast = 11;
-      if (wave < 0) this.grip(this.holds[0], 1, 0.02, deep);
+      const close = this.wall(m, f, h.aim, h.aimPalm); this.squeeze = clamp(this.squeeze + (close > 0 ? 7 * close : 2.5 * Math.min(0, close + 0.1)) * dt, 0, 0.6); w.set(0, 1, 0).applyQuaternion(q.copy(this.turn).invert()); h.to = deep * 0.97 * this.near(e, h.aim) * smooth(-0.8, -0.6, b.copy(h.aim).sub(this.rig.shoulder(e, sum)).dot(w)); h.aimWay.set(wave * 0.35, 0.5, wave > 0 ? 0.25 : -0.7); h.fast = 11; // where the wall is, and not the floor
     } else if (low > 0.01) { // in a hard turn at the foot of the wave the water is right there
-      v.copy(place.up).applyQuaternion(q.copy(this.turn).invert()); const z = this.z0 + (e ? -0.02 : 0.2), x = wave * 0.6; h.aim.set(x, -(v.x * x + v.z * z + this.raised) / Math.max(v.y, 0.2) + 0.01, z); h.aimPalm.copy(v).negate(); h.aimWay.set(wave * 0.35, 0.1, 1); h.to = low * this.near(e, h.aim); h.fast = 9;
+      v.copy(place.up).applyQuaternion(q.copy(this.turn).invert()); const z = this.z0 + (e ? -0.02 : 0.2), x = wave * 0.6; h.aim.set(x, -(v.x * x + v.z * z + this.raised) / Math.max(v.y, 0.2), z); this.skim(m, f, h.aim, v); h.aim.addScaledVector(v, 0.012); h.aimPalm.copy(v).negate(); h.aimWay.set(wave * 0.35, 0.1, 1); h.to = low * this.near(e, h.aim); h.fast = 9;
     }
     return clamp(mix(line * 0.85 + rate * 0.2, line, deep), -1.9, 1.5);
   }
-  private z0 = 0;
+  private z0 = 0; /** How hard he turns at the foot of the wave, 0 to 1. */ private dug = 0;
   /** One where the arm gets there without giving up the stance, none where the water is too far away. */
   private near(e: 0 | 1, p: THREE.Vector3) { return smooth(0.95, 0.72, this.rig.shoulder(e, w).distanceTo(p)); }
+  /** Brings p to the skin of the water, and says which way is out of it. At the foot of a wave the water bends up, and a hand that kept to the plane under the board would go in to the elbow. */
+  private skim(m: Moment, f: Frame, p: THREE.Vector3, out: THREE.Vector3) {
+    if (!m.wave) return; b.copy(p).applyQuaternion(this.turn).add(this.at); below(m.wave, f, m.surfer.s, b, p); q.copy(this.turn).invert(); p.sub(this.at).applyQuaternion(q); out.set(spot.nu * f.ux + spot.nn * f.nx, spot.ny, spot.nu * f.uz + spot.nn * f.nz).applyQuaternion(q);
+  }
   /** The point of the face that is easiest to touch, and the way into it. */
   private wall(m: Moment, f: Frame, out: THREE.Vector3, palm: THREE.Vector3) {
     const s = m.surfer, wave = m.wave!, span = Math.max(wave.cut(s.u).span, 0.5), e = f.hand > 0 ? 0 : 1; let all = 0; sum.set(0, 0, 0); palm.set(0, 0, 0); q.copy(this.turn).invert(); this.rig.shoulder(e, w);
-    const du = (f.hand > 0 ? -0.3 : 0.28);
-    for (let i = 0; i < 6; i++) {
-      wave.at(s.u + du, clamp(s.s + (0.25 + i * 0.22) / span, -1, 1), spot); const u = s.u + du, n = wave.n + spot.n; b.set(f.x + u * f.ux + n * f.nx, f.sea + spot.y, f.z + u * f.uz + n * f.nz).sub(this.at).applyQuaternion(q); const k = Math.exp(-((b.distanceTo(w) - 0.5) ** 2) / 0.02) + 1e-6; sum.addScaledVector(b, k); all += k;
-      b.set(spot.nu * f.ux + spot.nn * f.nx, spot.ny, spot.nu * f.uz + spot.nn * f.nz).applyQuaternion(q); palm.addScaledVector(b, -k);
+    const du = f.hand > 0 ? -0.44 : 0.36; v.set(0, 1, 0).applyQuaternion(q);
+    const { at } = this.rig.s; near.fill(9);
+    for (let i = 0; i < 8; i++) {
+      wave.at(s.u + du, clamp(s.s + (0.25 + i * 0.22) / span, -1, 1), spot); const u = s.u + du, n = wave.n + spot.n; b.set(f.x + u * f.ux + n * f.nx, f.sea + spot.y, f.z + u * f.uz + n * f.nz).sub(this.at).applyQuaternion(q); const k = Math.exp(-((b.distanceTo(w) - 0.5) ** 2) / 0.02 - 5 * Math.max(0, skin.copy(b).sub(w).dot(v) + 0.1)) + 1e-6; sum.addScaledVector(b, k); all += k;
+      skin.copy(b); b.set(spot.nu * f.ux + spot.nn * f.nx, spot.ny, spot.nu * f.uz + spot.nn * f.nz).applyQuaternion(q); palm.addScaledVector(b, -k);
+      for (let j = 0; j < 3; j++) { const d = at[BODY[j]].distanceTo(skin); if (d < near[j]) { near[j] = d; room[j] = (at[BODY[j]].x - skin.x) * b.x + (at[BODY[j]].y - skin.y) * b.y + (at[BODY[j]].z - skin.z) * b.z; } }
     }
-    out.copy(sum).divideScalar(all); palm.normalize();
+    out.copy(sum).divideScalar(all); palm.normalize(); let most = -1; for (let j = 0; j < 3; j++) most = Math.max(most, ROOM[j] - room[j]); return most;
   }
   /** A hand around the edge of the board. side: 1 the right one; z: from the middle of the stance, ahead below zero. */
   private grip(h: Hold, side: number, z: number, k: number) {
@@ -311,10 +323,10 @@ export class Poses {
     const { x, rig, hips, pelvis, chest, lean, steps, arms } = this, loose = clamp(x[LOOSE], 0, 1), { sunk } = this;
     this.board.set(x[BOARD], x[BOARD + 1], x[BOARD + 2]); turned(x[BOARD + 3], -x[BOARD + 4], x[BOARD + 5], this.tilt);
     lean.setFromUnitVectors(Y, v.set(Math.tan(x[LEAN]), 1, -Math.tan(x[LEAN + 1])).normalize());
-    hips.set(x[HIPS], x[HIPS + 1] + this.dip * (1 - sunk), x[HIPS + 2]).applyQuaternion(lean); hips.y += y0; hips.z += this.z0; turned(x[PELVIS], x[PELVIS + 1], x[PELVIS + 2], pelvis).premultiply(lean); turned(x[CHEST], x[CHEST + 1] - this.dip * 1.2, x[CHEST + 2], chest).premultiply(lean);
+    hips.set(x[HIPS], x[HIPS + 1] + this.dip * (1 - sunk) * (1 - 0.5 * this.dug), x[HIPS + 2]).applyQuaternion(lean); hips.y += y0; hips.z += this.z0; turned(x[PELVIS], x[PELVIS + 1], x[PELVIS + 2], pelvis).premultiply(lean); turned(x[CHEST], x[CHEST + 1] - this.dip * 1.2, x[CHEST + 2], chest).premultiply(lean);
     // Where the deck stands like a wall the legs go out from it, but the back stays above the hips.
     this.straight += ((s.mode === 'ride' ? 1 : s.mode === 'popup' ? smooth(0.25, 0.5, s.since) : 0) - this.straight) * (this.fresh ? 1 : ease(dt, 8));
-    if (this.straight > 0.01) { w.set(0, 1, 0).applyQuaternion(q.copy(this.turn).invert()); this.raise(chest, w, 0.64, dt, this.tips[0]); this.raise(pelvis, w, 0.42, dt, this.tips[1]); }
+    if (this.straight > 0.01) { w.set(0, 1, 0).applyQuaternion(q.copy(this.turn).invert()); this.raise(chest, w, mix(0.64, 0.5, this.dug), dt, this.tips[0]); this.raise(pelvis, w, mix(0.42, 0.34, this.dug), dt, this.tips[1]); }
     if (sunk > 0.001) { q.copy(still).slerp(this.root, 1); hips.lerp(this.sink, sunk); pelvis.premultiply(q); chest.premultiply(q); }
     for (let e = 0; e < 2; e++) {
       const at = e ? FRONT : BACK, p = steps[e]; p.to.set(x[at], x[at + 1], x[at + 2]); p.pole.set(x[at + LEG.pole], x[at + LEG.pole + 1], x[at + LEG.pole + 2]); turned(x[at + LEG.yaw], x[at + LEG.pitch], x[at + LEG.roll], p.turn);
@@ -326,7 +338,7 @@ export class Poses {
       if (loose < 0.5) rig.settle(hips, pelvis, steps); rig.trunk(hips, pelvis, chest, this.gaze); let pulled = 0;
       for (let e = 0; e < 2; e++) { // whoever wants to touch his board has to bend down to it
         const h = this.holds[e as 0 | 1]; if (!round) { if (h.w < 0.02) { h.at.copy(h.aim); h.palm.copy(h.aimPalm); h.way.copy(h.aimWay); } const g = this.fresh ? 1 : ease(dt, h.fast * 1.7), far = h.at.distanceTo(h.aim) * g; h.at.lerp(h.aim, this.fresh || far <= 8 * dt ? g : (g * 8 * dt) / far); h.palm.lerp(h.aimPalm, g); h.way.lerp(h.aimWay, g); h.w += (h.to - h.w) * (this.fresh ? 1 : ease(dt, h.fast)); }
-        this.contact(h, v); rig.shoulder(e as 0 | 1, w); const over = v.distanceTo(w) - 0.545, k = smooth(0.2, 0.9, h.w); if (over > 0 && k > 0) { hips.addScaledVector(v.sub(w).normalize(), Math.min(over, 0.12) * k * 0.9); pull.addScaledVector(v, Math.min(over, 0.12) * k * 0.9); pulled += over * k; }
+        this.contact(h, v); rig.shoulder(e as 0 | 1, w); const over = v.distanceTo(w) - 0.545, k = smooth(0.2, 0.9, h.w) * (1 - 0.7 * this.roof); if (over > 0 && k > 0) { hips.addScaledVector(v.sub(w).normalize(), Math.min(over, 0.12) * k * 0.9); pull.addScaledVector(v, Math.min(over, 0.12) * k * 0.9); pulled += over * k; }
       }
       if (pulled < 0.005) break;
     }
@@ -364,6 +376,14 @@ export class Poses {
     q.setFromRotationMatrix(m4.lookAt(sum.set(0, 0, 0), v, w)); q1.copy(this.chest).invert().multiply(q); const a = 2 * Math.acos(Math.min(1, Math.abs(q1.w))), most = 1.22; if (a > most) { this.back.identity().slerp(q1, most / a); q.copy(this.chest).multiply(this.back); }
     this.gaze.slerp(q, this.fresh ? 1 : ease(dt, 10));
   }
+}
+/** Hips, chest and head, and how much room each needs next to the wall. */
+const BODY = [0, 3, 5], ROOM = [0.24, 0.24, 0.2], near = new Float64Array(3), room = new Float64Array(3), skin = new THREE.Vector3();
+/** The point of the wave next to p, near s, and in spot how it lies there. How many metres there are to one s is not the same everywhere, so it is measured on the way. */
+export function below(wave: Wave, f: Frame, s: number, p: THREE.Vector3, out: THREE.Vector3, at: Spot = spot) {
+  const x = p.x - f.x, z = p.z - f.z, u = x * f.ux + z * f.uz, n = x * f.nx + z * f.nz - wave.n, y = p.y - f.sea; let k = clamp(s, -1, 1.9), was = k - 0.03; wave.at(u, was, at); let wn = at.n, wy = at.y; wave.at(u, k, at);
+  for (let i = 0; i < 4; i++) { const long = ((at.n - wn) * at.tn + (at.y - wy) * at.ty) / (k - was), d = clamp(((n - at.n) * at.tn + (y - at.y) * at.ty) / Math.max(Math.abs(long), 0.5), -0.3, 0.3); if (Math.abs(d) < 1e-4) break; wn = at.n; wy = at.y; was = k; k = clamp(k + d, -1, 1.9); if (k === was) break; wave.at(u, k, at); }
+  return out.set(f.x + u * f.ux + (wave.n + at.n) * f.nx, f.sea + at.y, f.z + u * f.uz + (wave.n + at.n) * f.nz);
 }
 const old = new Float64Array(N);
 function reach(): Reach { return { to: new THREE.Vector3(), pole: new THREE.Vector3(), palm: new THREE.Vector3(), way: new THREE.Vector3(), free: 1, curl: 0.2, shrug: 0 }; }

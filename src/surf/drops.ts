@@ -47,7 +47,7 @@ export function dropsData(n: number, net: ArrayLike<number>, m: number): Uint8Ar
       const many = (x: number, y: number, n: number) => { let sum = 0, a = 0.5; for (let k = 0; k < n; k++, a *= 0.55) { sum += a * (noise(x, y) - 0.5); x = x * 2.03 + 7.1; y = y * 2.03 + 3.7; } return sum; };
       for (let j = 2; j < s - 2; j++) for (let i = 2; i < s - 2; i++) {
         const x = (i + 0.5) / s * 2 - 1, y = (j + 0.5) / s * 2 - 1, m = 1 - Math.hypot(x, y) / 0.96; if (m <= 0) continue; const p = x * 1.5 + 20, q = y * 1.5 + 20, d = many(p * 1.4 + 2.2 * many(p, q, 3), q * 1.4 + 2.2 * many(q + 9, p + 5, 3), 5);
-        const v = clamp(1.2 * m + 2.3 * d - 0.1, 0, 1) * Math.min(m * 2, 1); field[j * s + i] = v * (0.72 + 0.56 * cells[(j * 31 + i * 7 + ((i * j) >> 3)) & 4095]);
+        const v = clamp(1.75 * m + 1.7 * d - 0.16, 0, 1) * Math.min(m * 2, 1); field[j * s + i] = v * (0.72 + 0.56 * cells[(j * 31 + i * 7 + ((i * j) >> 3)) & 4095]);
       }
     }
     // All there is, without its grain.

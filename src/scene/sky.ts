@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { Surroundings, town } from './around';
+import { shutter } from './film/lens';
 import { DOME, Heaven, type Weather } from './heaven';
 import { LIT, lit } from './light';
 import { NOISE, world } from './materials';
@@ -65,13 +66,20 @@ export class Sky {
   constructor(private renderer: THREE.WebGLRenderer, private near: THREE.Scene, private far: THREE.Scene) {
     const h = this.heaven = new Heaven(renderer); world.sky.value = h.mirror.texture;
     this.dome = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 24), new THREE.ShaderMaterial({
-      side: THREE.BackSide, depthWrite: false, depthTest: false, fog: false, uniforms: { ...this.uniforms, uLxSky: world.sky, tNow: h.now, tNext: h.next, uMix: h.mix },
+      side: THREE.BackSide, depthWrite: false, depthTest: false, fog: false, uniforms: { ...this.uniforms, uShut: shutter, uLxSky: world.sky, tNow: h.now, tNext: h.next, uMix: h.mix },
       vertexShader: 'varying vec3 vDir; void main(){ vDir = position; gl_Position = projectionMatrix * vec4(mat3(modelViewMatrix) * position * 1000., 1.); }',
       fragmentShader: /* glsl */ `
-        uniform vec3 uSun, uSunColour; uniform sampler2D tNow, tNext; uniform float uMix, uDisc, uNight; varying vec3 vDir; ${NOISE} ${DOME}
+        uniform vec3 uSun, uSunColour; uniform sampler2D tNow, tNext; uniform float uMix, uDisc, uNight, uShut; varying vec3 vDir; ${NOISE} ${DOME}
         void main(){
           // sky.a: how much of whatever stands behind the clouds is seen.
           vec3 d = normalize(vDir); float s = max(dot(d, uSun), 0.); vec2 at = lxDomeAt(d); vec4 sky = mix(textureLod(tNow, at, 0.), textureLod(tNext, at, 0.), uMix); vec3 c = sky.rgb; float veil = sky.a;
+          // Whoever surfs looks at the clouds for a long time, and those high up are larger here than in the picture of the sky. So their edges get curls of their own, and are drawn harder.
+          if (uShut < .5 && uNight < .5) {
+            vec2 px = 1. / vec2(textureSize(tNow, 0)), g = d.xz / (d.y + .3) * 42.; float k = smoothstep(.05, .22, d.y); at += px * k * ((vec2(vnoise(g), vnoise(g + 31.)) - .5) * 7. + (vec2(vnoise(g * 2.3 + 5.), vnoise(g * 2.3 + 17.)) - .5) * 4. + (vec2(vnoise(g * 5.1 + 3.), vnoise(g * 5.1 + 23.)) - .5) * 2.);
+            sky = textureLod(tNow, at, 0.); vec3 soft = vec3(0.); for (int i = 0; i < 4; i++) soft += textureLod(tNow, at + px * 2.5 * vec2(i < 2 ? -1. : 1., i % 2 == 0 ? -1. : 1.), 0.).rgb * .25;
+            vec3 edge = sky.rgb - soft; c = mix(c, clamp(sky.rgb + edge * .9 * smoothstep(.05, .18, length(edge) / (length(soft) + 1e-4)), sky.rgb * .75, sky.rgb * 1.4), k * (1. - uMix));
+            c *= mix(vec3(1.), vec3(.84, .97, 1.1), smoothstep(.22, 0., d.y) * smoothstep(.2, .45, uSun.y)); // over the open sea there is no dust, and the sky stays blue down to the horizon
+          }
           // The sun itself is far too bright for any film, and the air around it shines. Clouds dim it. a: how far away from its middle, in degrees.
           if (uDisc > 0. && s > .9) { float a = degrees(acos(min(s, 1.))); c += uSunColour * uDisc * veil * ((1. - smoothstep(.34, .42, a)) + .04 / (a * a + .5) * (1. - smoothstep(5., 30., a))); }
           // Stars are points, as small as the picture can show. Over a lit city there are few, most of them faint, and in the evening only the brightest are out.

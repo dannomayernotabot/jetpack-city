@@ -139,7 +139,7 @@ export class Water {
   private readonly cols: number; private readonly steps: number; private readonly trough: number; private readonly crest: number; private readonly over: number; private readonly rows: number;
   private readonly u: Float64Array; private readonly front: Float32Array; private readonly bands: Band[]; private readonly order: Band[] = []; private readonly nets: Net[]; private readonly hoods: Net[]; private readonly lines: Float32Array[]; private readonly look: Look; readonly spray: Spray; /** See shade. */ private open = 1; private readonly who: Uint8Array; private readonly past: Float64Array;
   /** By row: where foam lies on the face by itself, where the skin begins to be drawn up, where it shows that it is. */ private readonly face: Float32Array; private readonly pull: Float32Array; private readonly ribs: Float32Array;
-  private readonly sun = { u: 0, n: 0, y: 1 }; private readonly scene: Scene; private made = false;
+  private readonly sun = { u: 0, n: 0, y: 1 }; private readonly scene: Scene; private made = false; /** How far ahead of the trough the crest is, and of which wave. */ private top = 0; private mine: Band | null = null; private since = 0;
 
   constructor(private readonly b: Break, private readonly frame: Frame, detail: 1 | 2 | 3) {
     const [cols, steps, each, lips, wide] = PLAN[detail], h = b.wave.height, rows = this.rows = SKIN.length, s = Array.from(SKIN);
@@ -172,8 +172,8 @@ export class Water {
       for (let k = 0; k < last && hood < hoods.length; k++) if (order[k] !== main && order[k].lips) this.hood(order[k], hoods[hood++]);
       const c = this.scene; c.wave = main.wave!; c.stage = main.stage; c.high = main.high; c.clear = main.clear; c.part = main.part; c.n = main.n; c.y = main.y; c.tipN = main.tipN; c.tipY = main.tipY;
     }
-    const { goneU: pastU, goneN: pastN } = this, glow = this.glow * smooth(0.1, 0.8, world.night.value);
-    this.spray.update(m, main ? this.scene : null, eye, world.sun.value, pastU, pastN, main ? this.lies(main, m.surfer) : m.surfer.n, glow); this.tell(m, main, pastU, pastN, glow); this.shade(main, m.surfer, m.dt);
+    const { goneU: pastU, goneN: pastN } = this, glow = this.glow * smooth(0.1, 0.8, world.night.value), q = main ? this.lies(main, m.surfer) : m.surfer.n;
+    this.spray.update(m, main ? this.scene : null, eye, world.sun.value, pastU, pastN, q, glow); this.tell(m, main, pastU, pastN, glow, eye, q); this.shade(main, m.surfer, m.dt);
   }
   /** How light it is where the surfer is: as for the water there, see lay. */
   private shade(b: Band | null, s: Surfer, dt: number) {
@@ -184,17 +184,35 @@ export class Water {
     this.open += (open - this.open) * (1 - Math.exp(-dt * 9)); const k = this.open, l = this.look.tint; shelter.value.setRGB(k + (1 - k) * 0.3 * l.r, k + (1 - k) * 0.3 * l.g, k + (1 - k) * 0.3 * l.b);
   }
   /** For a cut in a film: what flies, the line of the board and all foam that somebody has left belong to another moment. */
-  cut() { this.spray.clear(); this.ran.copy(this.run); for (const b of this.bands) { b.trail.cut(); b.over?.cut(); } this.open = 1; }
+  cut() { this.spray.clear(); this.ran.copy(this.run); for (const p of this.look.on.uTrail.value) p.set(1e6, 1e6, 0, 9); for (const b of this.bands) { b.trail.cut(); b.over?.cut(); } this.open = 1; }
   /** Where the water under somebody lay before the wave lifted it, in metres to the shore. */
   private lies(b: Band, s: Surfer) {
     const { u, cols, rows } = this; let i = 0, e = cols - 1; while (e - i > 1) { const k = (i + e) >> 1; if (u[k] <= s.u) i = k; else e = k; } if (b.wave !== null && Math.abs(s.n - b.n[i * rows + this.trough]) > 6 * b.wave.height || i % b.skin.step) return s.n;
-    let best = 0, mark = Infinity; for (let r = 0; r < rows; r++) { const d = Math.abs(SKIN[r] - s.s); if (d < mark) { mark = d; best = r; } } return b.skin.q[((i / b.skin.step) * (rows + 2) + best + 1) * 2 + 1];
+    const { q, step } = b.skin, z = Math.min(i + step, cols - 1); let r = 0; while (r < rows - 2 && SKIN[r + 1] < s.s) r++; const t = clamp((s.s - SKIN[r]) / (SKIN[r + 1] - SKIN[r]), 0, 1), p = ((i / step) * (rows + 2) + r + 1) * 2 + 1, o = ((z / step) * (rows + 2) + r + 1) * 2 + 1;
+    return mix(mix(q[p], q[p + 2], t), mix(q[o], q[o + 2], t), clamp((s.u - u[i]) / (u[z] - u[i] || 1), 0, 1));
+  }
+  /** How far inside of the tube the eye is, from 0 to 1. */
+  private within(b: Band | null, eye: THREE.Vector3) {
+    if (!b?.lips) return 0; const { u, cols, rows, frame: f } = this, ex = eye.x - f.x, ez = eye.z - f.z, eu = ex * f.ux + ez * f.uz, en = ex * f.nx + ez * f.nz, y = eye.y - f.sea; let i = 0; while (i < cols - 2 && u[i + 1] < eu) i++; const h = b.wave!.height;
+    return b.clear[i] * smooth(0.62, 0.9, b.stage[i]) * smooth(-0.1 * h, 0.1 * h, b.tipN[i] - en) * smooth(0, 0.15 * h, b.y[i * rows + this.crest] - y);
+  }
+  /** The white line that the board leaves lies on the water, so its points stay where they are on it. */
+  private follow(m: Moment, main: Band | null, q: number) {
+    const { run } = this, { uTrail: { value: at }, uTrailAt: { value: box } } = this.look.on, s = m.surfer, on = main && (s.mode === 'ride' || s.mode === 'popup') ? 1 : 0, u = s.u + run.x - 0.5, n = q + run.y; this.since += m.dt;
+    const first = at[0], lost = Math.hypot(u - first.x, n - first.y) > 9; if (lost) for (const p of at) p.set(u, n, 0, 9);
+    for (const p of at) p.w += m.dt;
+    if (this.since > 0.13) { this.since = 0; const last = at.pop()!; last.copy(at[0]); at.splice(1, 0, last); }
+    first.set(u, n, on * clamp(s.speed / 11, 0, 1.2) * (0.55 + 0.45 * s.spray), 0); let a = Infinity, c = Infinity, d = -Infinity, e = -Infinity; for (const p of at) { a = Math.min(a, p.x); d = Math.max(d, p.x); c = Math.min(c, p.y); e = Math.max(e, p.y); } box.set((a + d) / 2, (c + e) / 2, (d - a) / 2 + 2.6, (e - c) / 2 + 2.6);
   }
   /** What the shader has to know about this picture. */
-  private tell(m: Moment, main: Band | null, pastU: number, pastN: number, glow: number) {
+  private tell(m: Moment, main: Band | null, pastU: number, pastN: number, glow: number, eye: THREE.Vector3, q: number) {
     const { on } = this.look, { run, frame: f } = this, s = m.surfer, w = main?.wave; on.uRun.value.set(run.x, run.y, pastU, pastN); if (main) flowPast(run.x * f.ux + run.y * f.nx, run.x * f.uz + run.y * f.nz); const { hits } = this.spray; for (let i = 0; i < hits.length; i++) { const h = hits[i]; on.uSplash.value[i].set(h.u + run.x, h.n + run.y, h.wide, h.much); }
     on.uSea.value = f.sea; on.uSlant.value = this.slant; on.uRim.value.set(this.from, this.to, this.back, this.room); on.uGlow.value = glow; blow(this.glassy > 0 ? mix(1, 0.3, this.glassy) : 1 - 1.1 * this.glassy, 1);
-    if (w) { const h = w.height; on.uWall.value.set(w.n - 0.9 * h, 0.94 * h * main.share, w.peel, Math.max(7.5 * (h / 3.6) ** 0.4 * w.shape.peel, 20)); } else on.uWall.value.y = 0;
+    if (w) { const h = w.height; // The crest as it stands just ahead of where the lip falls.
+      const x = w.peel + 0.8 * h, { u, cols, rows } = this; let i = 0, e = cols - 1; while (e - i > 1) { const k = (i + e) >> 1; if (u[k] <= x) i = k; else e = k; } const top = main.n[i * rows + this.crest] - w.n;
+      this.top = this.top && main === this.mine ? mix(this.top, top, 1 - Math.exp(-m.dt * 6)) : top; this.mine = main; on.uSoft.value = (1 - main.clear[i]) * (1 - 0.9 * smooth(6, 12, h)); on.uWall.value.set(w.n + this.top, 0.94 * h * main.share, w.peel, Math.max(7.5 * (h / 3.6) ** 0.4 * w.shape.peel, 20));
+    } else on.uWall.value.y = 0;
+    on.uOut.value = 1 - this.within(main, eye); this.follow(m, main, q);
     const up = s.mode === 'ride' || s.mode === 'popup' || s.mode === 'paddle'; on.uHim.value.set(f.x + s.u * f.ux + s.n * f.nx, f.sea + s.y, f.z + s.u * f.uz + s.n * f.nz, up ? clamp(s.speed / 14, 0, 1.3) * (0.5 + 0.5 * s.spray) : s.mode === 'wait' ? 0.16 : s.mode === 'fall' ? 0.5 : 0);
   }
 
@@ -360,7 +378,7 @@ export class Water {
     for (let i = 0; i < cols; i += step) if (lives(stage[i], b.high[i])) { a = Math.min(a, i); z = i; } if (z < 0) return; a = Math.max(a - step, 0); z = Math.min(z + step, cols - 1); const me = order.indexOf(b); this.trace(trail, w);
     for (let i = a; i <= z; i += step) {
       const ui = u[i], st = stage[i], o = i * rows, part = b.part[i], clear = b.clear[i], live = lives(st, b.high[i]), top = o + crest, mine = (i / step) * (rows + 2) + crest + 1, col = ((i - a) / step) * R; trail.find(ui); this.others(i, n[top], me, me);
-      const dy = add[0], crumble = (1 - clear) * smooth(0.62, 0.95, st), q0 = b.skin.q[mine * 2 + 1], root = b.skin.kind[mine * 4 + 2] / 255, rootWhite = b.skin.kind[mine * 4] / 255, rootOld = b.skin.kind[mine * 4 + 1] / 255, tear = clamp(0.11 * h, 0.22, 1.1) * smooth(0.64, 0.8, st), eaten = 0.5 * crumble * smooth(0.64, 0.8, st) * (1 - smooth(2.3, 2.9, st)), light = clear * smooth(0.62, 0.9, st) * (1 - smooth(2.1, 2.8, st)), inside = Math.max(w.peel - ui, 0) / (1.5 * h), mouth = 0.8 / (1 + inside * inside), lump = lumps(h, st, clear), climb = mix(0.84, -0.42, smooth(0.95, 2.05, st)), drawn = (0.5 + 0.5 * clear) * (1 - smooth(1.2, 2.1, st)), done = 0.95 * smooth(1.8, 2.5, st), from = 0.35 * (1 - smooth(0.8, 1.1, st)), sink = smooth(2.5, 3, st) * (0.22 * b.high[i] + 0.1), tucked = Math.max(smooth(2.3, 2.6, st), smooth(0.25, 0.7, 1 - clear)); let tn = 0, ty = 0, arc = 0, ln = 0, ly = 0, un = 0, uy = 0, unu = 0, unn = 0, uny = 1;
+      const dy = add[0], crumble = (1 - clear) * smooth(0.62, 0.95, st), q0 = b.skin.q[mine * 2 + 1], root = b.skin.kind[mine * 4 + 2] / 255, rootWhite = b.skin.kind[mine * 4] / 255, rootOld = b.skin.kind[mine * 4 + 1] / 255, torn = Math.max(tattered(ui / Math.sqrt(h / 3.6)), crumble, smooth(1.3, 2, st)), tear = clamp(0.11 * h, 0.22, 1.1) * smooth(0.64, 0.8, st) * (0.3 + 1.5 * torn) * (0.35 + 1.3 * uneven(ui)), eaten = 0.72 * crumble * smooth(0.64, 0.8, st) * (1 - smooth(2.3, 2.9, st)), light = clear * smooth(0.62, 0.9, st) * (1 - smooth(2.1, 2.8, st)), inside = Math.max(w.peel - ui, 0) / (1.5 * h), mouth = 0.8 / (1 + inside * inside), lump = lumps(h, st, clear), climb = mix(0.98 - 0.14 * torn, -0.42, smooth(0.95, 2.05, st)), drawn = (0.5 + 0.5 * clear) * (1 - smooth(1.2, 2.1, st)), done = 0.95 * smooth(1.8, 2.5, st), from = 0.35 * (1 - smooth(0.8, 1.1, st)), sink = smooth(2.5, 3, st) * (0.22 * b.high[i] + 0.1), tucked = Math.max(smooth(2.3, 2.6, st), smooth(0.25, 0.7, 1 - clear)); let tn = 0, ty = 0, arc = 0, ln = 0, ly = 0, un = 0, uy = 0, unu = 0, unn = 0, uny = 1;
       for (let j = 0; j <= steps + FRINGE; j++) {
         const k = Math.min(j / steps, 1), out = j > steps ? (j - steps) / FRINGE : 0, roof = col + j;
         if (live && !out) { const p = w instanceof Breaker ? w.roof(ui, k, spot) : w.lip(ui, k, spot); if (p) { un = w.n + p.n; uy = p.y; unu = p.nu; unn = p.nn; uny = p.ny; tn = p.tn; ty = p.ty; } }
@@ -370,10 +388,10 @@ export class Water {
         const boil = out ? 0 : part * lump * k * (1 - k) * 4, lean = 1 / Math.max(unn * unn + uny * uny, 0.4), rise = boil * 0.42 * lean - sink, N = un + unn * rise + tn * tear * out, Y = uy + uny * rise + (ty - 0.35 * out) * tear * out, q = q0 - ratio * (arc + tear * out), l = 1 / (Math.sqrt(part * part * (unu * unu + unn * unn) + uny * uny) || 1);
         P[0] = ui * f.ux + N * f.nx; P[1] = part * Y + dy; P[2] = ui * f.uz + N * f.nz; P[3] = (part * (unu * f.ux + unn * f.nx)) * l; P[4] = uny * l; P[5] = (part * (unu * f.uz + unn * f.nz)) * l; P[6] = ui; P[7] = q;
         // From where it lands the white climbs up the curtain.
-        const white = part * (out ? 1 : Math.min(1, crumble + clear * ease((k - climb) / 0.36)));
-        if (out) { P[8] = white; P[9] = white; P[10] = 0.5; P[11] = 1; P[12] = 1; P[13] = 0; P[14] = 0; P[15] = eaten + (1 - eaten) * out; P[18] = N; trail.way(i, j, 0, low - 1); net.put(roof); continue; }
+        const white = Math.max(part * (out ? 1 : Math.min(1, crumble + clear * ease((k - climb) / 0.36))), rootWhite * (1 - ease(k / 0.4)));
+        if (out) { P[8] = part * (0.2 + 0.8 * torn); P[9] = P[8]; P[10] = 0.5; P[11] = 1; P[12] = 1; P[13] = 0; P[14] = 0; P[15] = eaten + (1 - eaten) * out; P[18] = N; trail.way(i, j, 0, low - 1); net.put(roof); continue; }
         // Where a lip comes down the face as foam its torn edge is under water, and the two would meet in a straight line: so holes are eaten into it before that, through both skins in the same places.
-        const rag = eaten * ease((k - 0.65) / 0.35);
+        const rag = eaten * ease((k - 0.52) / 0.48);
         // The underside, and how thick the sheet is between the two.
         const under = col + steps + 1 + FRINGE + j; let N2 = un, Y2 = uy, lu = -unu, lnn = -unn, lny = -uny;
         // Once all is foam the lip goes under it: two skins in one place would fight for it.
@@ -393,6 +411,10 @@ export class Water {
 
   dispose() { blow(1); shutter.value = 1; shelter.value.setRGB(1, 1, 1); if (this.made) leaveRoom(null); this.made = false; for (const n of this.nets) n.dispose(); for (const n of this.hoods) n.dispose(); this.spray.dispose(); this.look.dispose(); this.group.removeFromParent(); }
 }
+/** The edge of a lip is clean glass for a long way, and then torn for some metres. */
+const tattered = (x: number) => smooth(0.12, 0.75, 0.55 * Math.sin(x * 0.83 + 1.9 * Math.sin(x * 0.29)) + 0.45 * Math.sin(x * 2.1 + 1.3 * Math.sin(x * 0.71 + 2)));
+/** It never hangs down the same way twice: from 0 to 1, in steps of a metre or two. */
+const uneven = (x: number) => 0.5 + 0.22 * Math.sin(x * 2.9 + 1.7 * Math.sin(x * 0.63)) + 0.17 * Math.sin(x * 5.3 + 2.1 * Math.sin(x * 1.31 + 1)) + 0.11 * Math.sin(x * 1.07);
 /** Whether wave.ts has a lip for a place with this stage and height. */
 const lives = (stage: number, high: number) => stage > 0.62 && stage < 3 && high >= 0.05;
 /** How far the foam of a lip boils up. */

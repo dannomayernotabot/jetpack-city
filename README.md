@@ -69,6 +69,8 @@ The link button copies a link to where you are.
 
 Open the list of cities and press **Go surfing**. Five famous breaks are waiting: Snapper Rocks, Jeffreys Bay, Pipeline, Teahupoʻo and Nazaré. Or ride to any other beach that looks out to sea and press `U`.
 
+![A surfer throws spray off the top of a green wave at Jeffreys Bay, with the town behind](docs/surfing.jpg)
+
 | Key | What it does |
 | --- | --- |
 | `W` or up | Paddle as the wave lifts you. On the wave, pump for speed |

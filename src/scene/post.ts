@@ -53,11 +53,11 @@ export class Post {
     prepareMirror(this.common);
     this.air = new Air(this.common, this.sunlit);
     this.touch = new Touch(this.common, this.sunlit, this.air.on.uOpen, mark);
-    this.compose = new Pass({ ...this.common, ...this.air.on, tPic: { value: pic }, tShade: { value: this.touch.out.textures[0] }, uWarm: { value: new THREE.Color() }, tMark: { value: mark }, tMirror: { value: this.touch.out.textures[1] } }, /* glsl */ `
-      uniform highp sampler2D tPic; uniform sampler2D tShade; uniform vec3 uWarm; ${WHERE} ${SOUND} ${HALF} ${COVER} ${SHINE}
+    this.compose = new Pass({ ...this.common, ...this.air.on, tPic: { value: pic }, tShade: { value: this.touch.out.textures[0] }, uWarm: { value: new THREE.Color() }, /** How much of what flies in the air tells by its alpha that it is near. */ uNearby: { value: 0 }, tMark: { value: mark }, tMirror: { value: this.touch.out.textures[1] } }, /* glsl */ `
+      uniform highp sampler2D tPic; uniform sampler2D tShade; uniform vec3 uWarm; uniform float uNearby; ${WHERE} ${SOUND} ${HALF} ${COVER} ${SHINE}
       void main() {
-        ivec2 p = ivec2(gl_FragCoord.xy), last = ivec2(uIn) - 1; vec2 uv = gl_FragCoord.xy / uIn; vec3 c = texelFetch(tPic, p, 0).rgb; float d = texelFetch(tDepth, p, 0).x;
-        if (!sound(c) || c.r + c.g + c.b < 0.) c = vec3(.1); c = min(c, 400.); // one broken point must not spoil the picture
+        ivec2 p = ivec2(gl_FragCoord.xy), last = ivec2(uIn) - 1; vec2 uv = gl_FragCoord.xy / uIn; vec4 pic_ = texelFetch(tPic, p, 0); vec3 c = pic_.rgb; float d = texelFetch(tDepth, p, 0).x;
+        if (!sound(c) || c.r + c.g + c.b < 0.) c = vec3(.1); c = min(c, 400.); vec3 own_ = c; // one broken point must not spoil the picture
         if (d < ${SPLIT}) { // smooth the shading, but not across edges, and small shadows less than the rest
           float z = away(d), all = 0., all2 = 0.; vec2 sum = vec2(0.); float small_ = 0., metres = 2. * z * z / abs(uLens.w) / ${SPLIT}; ivec2 end = textureSize(tShade, 0) - 1;
           float r = texelFetch(tDepth, min(p + ivec2(1, 0), last), 0).x - d, l = d - texelFetch(tDepth, max(p - ivec2(1, 0), ivec2(0)), 0).x, t = texelFetch(tDepth, min(p + ivec2(0, 1), last), 0).x - d, b = d - texelFetch(tDepth, max(p - ivec2(0, 1), ivec2(0)), 0).x;
@@ -72,7 +72,9 @@ export class Post {
           // Corners lose light of the sky. Small shadows lose that of the sun, which is warmer, so what is left is blue. What shines by itself loses nothing.
           c *= mix(mix(vec3(ao), vec3(1.), .55 * smoothstep(.35, 1.6, light)) * mix(vec3(1.06, 1., .95), vec3(1.), ao), vec3(1.), got.y) * mix(vec3(1.), 1. / (1. + uWarm * got.y / max(1. - got.y, .02)), 1. - small_ / all2); c += more;
         }
-        c = cover(c, place(uv, d), d, uv); gl_FragColor = vec4(sound(c) ? c : vec3(.1), 1.);
+        c = cover(c, place(uv, d), d, uv);
+        // Spray leaves no depth, so it would get the air and the shade of what lies far behind it. It says instead how much of that one still sees through it. The rims of far mountains take up to a quarter of the alpha as well, and that counts for nothing.
+        if (uNearby > 0.) c = mix(own_, c, mix(1., clamp(pic_.a * 1.34, 0., 1.), uNearby)); gl_FragColor = vec4(sound(c) ? c : vec3(.1), 1.);
       }`);
     this.steady = new Steady(this.common, this.whole.texture, mark);
     this.eye = new Eye(this.common);
@@ -400,7 +402,7 @@ export class Post {
     (this.compose.on.uWarm.value as THREE.Color).setRGB(sky.sun.color.r / dark.r, sky.sun.color.g / dark.g, sky.sun.color.b / dark.b).multiplyScalar(s2 / s1);
     part('shade', () => { if (!phone || this.step < 5) this.touch.run(r, at, ahead.copy(sky.towards).transformDirection(this.view), s1 * sky.sun.intensity, s2 * l.give * 4, this.steady.pair.now.texture, fresh || l.wet === 0 ? 0 : this.step > 3 ? 12 : 20); else this.touch.clear(r); });
     part('shafts', () => this.air.draw(r, at, this.in, fresh, this.step > 3));
-    part('air', () => { Object.assign(this.compose.on.tShafts, { value: this.air.shafts.now.texture }); this.compose.run(r, this.whole); });
+    part('air', () => { Object.assign(this.compose.on.tShafts, { value: this.air.shafts.now.texture }); this.compose.on.uNearby.value = 1 - shutter.value; this.compose.run(r, this.whole); });
     part('water', () => forWater(r, this.whole.texture, camera));
     part('steady', () => this.steady.run(r, this.still, fresh, this.scale, s.blend ? Math.exp(-Math.max(.008, s.dt) / .12) : 0));
     const pic = this.steady.pair.now.texture;

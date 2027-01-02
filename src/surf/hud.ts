@@ -388,9 +388,9 @@ export class Hud {
   private how(b: Break) {
     const right = b.side === 'right', up = right ? 'D' : 'A', down = right ? 'A' : 'D';
     const words = this.phone ? [
-      ['Paddle', 'Rest a thumb on the water as the wave lifts you.'], ['Stand up', 'Tap Jump when the needle is in the green.'], ['Turn', `Slide ${right ? 'right' : 'left'} to go up the face, ${right ? 'left' : 'right'} to drop for speed.`], ['Fly', 'Hold Jump to crouch. Let go at the lip.'],
+      ['Paddle', 'Rest a thumb on the water as the wave lifts you.'], ['Stand up', 'Tap Jump when the needle is in the green.'], ['Turn', `Slide ${right ? 'right' : 'left'} to go up the face, ${right ? 'left' : 'right'} to drop for speed.`], ['Fly', 'Hold Jump to crouch. At the lip let go of everything.'],
     ] : [
-      ['Paddle', 'Hold [W] as the wave lifts you.'], ['Stand up', 'Press [Space] when the needle is in the green.'], ['Turn', `[${up}] goes up the face, [${down}] drops down it for speed.`], ['Fly', 'Hold [Space] to crouch. Let go at the lip.'],
+      ['Paddle', 'Hold [W] as the wave lifts you.'], ['Stand up', 'Press [Space] when the needle is in the green.'], ['Turn', `[${up}] goes up the face, [${down}] drops down it for speed.`], ['Fly', 'Hold [Space] to crouch. At the lip let go of everything.'],
     ];
     const list = el('ol', '', ...words.map(([t, w], i) => el('li', '', draw(LESSONS[i], '0 0 132 76', right || i === 1 ? '' : 'left'), el('div', '', el('strong', '', t), el('p', '', ...keys(w))))));
     return el('div', 'lessons', list, el('p', 'fine', ...keys(this.phone ? 'Stall lets the tube catch up with you. Grab holds the board in the air, and lets the tail slide on the wave. Link tricks: different ones, close to the lip, count most.' : '[S] stalls, so that the tube catches up with you. [Shift] grabs the board in the air, and lets the tail slide on the wave. Link tricks: different ones, close to the lip, count most. [M] turns the sound off.')));

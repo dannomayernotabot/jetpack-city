@@ -20,8 +20,8 @@ export function asInSeattle(bearing: number, lat: number) { const turned = ((((l
 const sky = (id: SkyId, name: string, glow: number, glassy: number, way: number, high: number, l: Omit<Light, 'name' | 'sun'>): SurfSky => ({ id, name, glow, glassy, light: (b) => ({ ...l, name, sun: [high, asInSeattle(bearingOf(b, way), b.lat)] }) });
 
 export const SKIES: readonly SurfSky[] = [
-  sky('day', 'Morning glass', 0, 0.45, 25, 31, { sunColour: 0xfaf6f0, sunPower: 14, soft: 0.009, top: 0x2a6fc4, low: 0xc0d6ea, give: 1.35, ground: 0x857e70, air: 1 / 30000, night: 0, wet: 0, exposure: 0.82,
-    sky: { rise: 31, sky: 14, haze: 0.38, pale: 0, cover: 0.27, thick: 750, dense: 0.016, soft: 0.2, cirrus: 0.4, glow: 1.05, town: 0 } }),
+  sky('day', 'Morning glass', 0, 0.45, 25, 31, { sunColour: 0xfaf6f0, sunPower: 14, soft: 0.009, top: 0x2a6fc4, low: 0xc0d6ea, give: 1.35, ground: 0x857e70, air: 1 / 400000, night: 0, wet: 0, exposure: 0.82,
+    sky: { rise: 31, sky: 14, haze: 0.2, pale: 0, cover: 0.27, thick: 750, dense: 0.013, soft: 0.2, cirrus: 0.14, glow: 1.35, town: 0 } }),
   sky('sunset', 'Golden hour', 0, 0.8, 12, 6, { sunColour: 0xff9d55, sunPower: 11, soft: 0.012, top: 0x5078c4, low: 0xe6b49a, give: 1.6, ground: 0x80705e, air: 1 / 16000, night: 0, wet: 0, exposure: 1.0,
     sky: { rise: 4, sky: 14, haze: 1.1, pale: 0, cover: 0.3, thick: 800, dense: 0.016, soft: 0.25, cirrus: 0.9, glow: 0.8, town: 0 } }),
   sky('night', 'Glowing night', 1, 0.6, 0, 17, { sunColour: 0xaec4ee, sunPower: 0.26, soft: 0.02, top: 0x0c1430, low: 0x1e2c4c, give: 2.5, flat: [1.1, 1.15, 1.2], ground: 0x2c2f38, air: 1 / 16000, night: 1, wet: 0.2, exposure: 1.6,

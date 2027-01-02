@@ -128,6 +128,8 @@ export function glass() {
   const m = patch(new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, envMapIntensity: 0.4 }), 'surfboard', ['attribute float finish; attribute vec2 spot; varying float vFinish, vTop; varying vec2 vSpot; varying vec3 vAt;', 'vTop = normal.y; vFinish = finish; vSpot = spot; vAt = position;'],
     [`${WET} ${PAINT}
 uniform vec2 uFeet;
+/** The mark of a foot that stood here, toes to the right: ball, arch and heel in metres. */
+float print_(vec2 p, float turn) { p = vec2(p.x + p.y * turn, p.y - p.x * turn); vec2 a = (p - vec2(.07, .0)) / vec2(.062, .047), b = (p + vec2(.085, .004)) / vec2(.04, .033), c = (p - vec2(-.02, .012)) / vec2(.075, .024); float e = min(min(dot(a, a), dot(b, b)), dot(c, c)); return smoothstep(1.25, .7, e); }
 /** Slopes of a pattern on the deck, seen from above: metres for one picture, how high. */
 float lumps_(vec2 q, vec2 qx, vec2 qy, float size, float high, inout vec2 d) { vec4 a = textureGrad(uLace, q / size, qx / size, qy / size); vec2 s = (a.ba - .5) * 98. * high / size; d += vec2(dot(s, qx), dot(s, qy)); return a.g; }`, /* glsl */ `
     float sRough = .09, sMetal = 0., film = 1., away = length(vViewPosition), px = min(length(dFdx(vViewPosition)), length(dFdy(vViewPosition))), near_ = 1. - smoothstep(.0006, .002, px); vec3 sGlow = vec3(0.), c; vec2 q = vAt.xz, qx = dFdx(q), qy = dFdy(q), slope_ = vec2(0.);
@@ -136,13 +138,16 @@ float lumps_(vec2 q, vec2 qx, vec2 qy, float size, float high, inout vec2 d) { v
       c = design_(vAt.x, vSpot.y, edge, top);
       // A thin line along the edge, drawn by hand, and one of wood down the middle.
       if (top && (k < .5 || k > 2.5)) c = mix(c, uDye[2], in_(abs(rim - .021 - .0006 * sin(vAt.z * 23.)) - .0019) * min(1., .004 / max(fwidth(rim), 1e-4)) * .9);
-      c = mix(c, vec3(.3, .17, .075) * (.7 + .5 * vnoise(vec2(q.x * 900., q.y * 9.))), in_(abs(vAt.x) - .0021) * min(1., .0055 / max(fwidth(vAt.x), 1e-4)) * .85);
+      c = mix(c, vec3(.3, .17, .075) * (.7 + .5 * vnoise(vec2(q.x * 900., q.y * 9.))), in_(abs(vAt.x) - .0026) * min(1., .0075 / max(fwidth(vAt.x), 1e-4)) * .9);
       // Nobody can sand that perfectly flat, and where he stands his heels have pressed dents into it: the sky in it is never quite straight.
       float worn = top ? smoothstep(.9, .5, edge) * (exp(-pow((vAt.z - uFeet.x) * 3.2, 2.)) + exp(-pow((vAt.z - uFeet.y) * 3.2, 2.))) : 0.; c *= .955 + .06 * lumps_(q, qx, qy, 1.3, .0006 + .0016 * worn, slope_);
       c *= 1. + near_ * .05 * (sin(q.x * 4200.) * sin(q.y * 4200.)) * .5;
       if (top) { // Wax where one stands, rubbed on in circles: small lumps, whiter than the board, grey where feet have been.
-        vec2 d_ = vec2(0.); float lump = lumps_(q, qx, qy, .125, .0011, d_), area = smoothstep(.1, .2, vSpot.y) * smoothstep(.79, .66, vSpot.y) * smoothstep(.93, .72, edge + .16 * (vnoise(q * 7.) - .5)) * (.35 + .65 * smoothstep(.25, .6, vnoise(q * 11. + 3.) + .5 * worn)), wax = area * smoothstep(.34, .62, lump + .1 * area);
-        slope_ += d_ * area; c = mix(c, c * .62 + vec3(.235, .235, .225), wax * .62); c *= 1. - area * (.1 + .13 * worn) * (1. - .7 * wax); sRough = mix(sRough, .46, area * (.45 + .55 * wax)); film = mix(1., .42, area); }
+        vec2 d_ = vec2(0.); float lump = lumps_(q, qx, qy, .125, .0011, d_), area = smoothstep(.1, .2, vSpot.y) * smoothstep(.79, .66, vSpot.y) * smoothstep(.93, .72, edge + .16 * (vnoise(q * 7.) - .5)) * (.35 + .65 * smoothstep(.25, .6, vnoise(q * 11. + 3.) + .5 * worn)), wax = area * smoothstep(.34, .62, lump + .1 * area),
+          step_ = max(max(print_(q - vec2(.01, uFeet.y + .15), .22), .8 * print_(q - vec2(-.015, uFeet.y - .17), -.1)), max(.7 * print_(q - vec2(.02, uFeet.y), .1), .9 * print_(q - vec2(.0, uFeet.x - .2), -.16))) * area; wax *= 1. - .75 * step_;
+        slope_ += d_ * area; c = mix(c, c * .62 + vec3(.235, .235, .225), wax * .62); c *= 1. - area * (.1 + .13 * worn) * (1. - .7 * wax); c *= 1. - .2 * step_; sRough = mix(sRough, .36, area * (.3 + .7 * wax) * (1. - .6 * step_)); film = mix(1., .7, area * wax);
+        // It has just been under water, and that still runs off it in sheets: between the lumps of wax it is as smooth as the glass.
+        vec2 f_ = vec2(q.x * 15. + .9 * sin(q.y * 4.) + .4 * sin(q.y * 11.), q.y * 1.7 - uTime * 1.3); float wet_ = smoothstep(.38, .68, .6 * vnoise(f_) + .4 * vnoise(f_ * vec2(2.9, 4.1) + 5.)); slope_ += vec2(dFdx(wet_), dFdy(wet_)) * .0006; sRough = mix(sRough, .055, wet_ * .9); film = mix(film, 1., wet_); c *= 1. - .13 * wet_ * area; }
       // Water stands on it in drops and runs to the tail in threads.
       vec2 run = vec2(q.x * 3.1, q.y * .42 - uTime * .55); float thread = smoothstep(.66, .84, textureGrad(uFold, run, vec2(qx.x * 3.1, qx.y * .42), vec2(qy.x * 3.1, qy.y * .42)).a) * (top ? 1. : .4); slope_ += vec2(dFdx(thread), dFdy(thread)) * .0011; sRough = mix(sRough, .05, thread); film = max(film, thread);
       float bead = drops_(q, qx, qy, 62., .5, slope_); sRough = mix(sRough, .05, bead); film = max(film, bead); c *= 1. - .1 * bead;
@@ -157,7 +162,7 @@ float lumps_(vec2 q, vec2 qx, vec2 qy, float size, float high, inout vec2 d) { v
     diffuseColor = vec4(c, 1.);`, /* glsl */ `
     if (!gl_FrontFacing) normal = -normal;
     normal = bent_(normal, -vViewPosition, slope_);
-    { vec3 vw = normalize(vViewPosition), nw = (vec4(normal, 0.) * viewMatrix).xyz, rw = normalize((vec4(reflect(-vw, normal), 0.) * viewMatrix).xyz); sGlow += shine_(rw, .6 + sRough * 5.) * film * (.02 + film_(max(dot(vw, normal), 0.))) + diffuseColor.rgb * sea_() * max(.3 - .6 * dot(nw, uLevel), 0.); }`],
+    { vec3 vw = normalize(vViewPosition), nw = (vec4(normal, 0.) * viewMatrix).xyz, rw = normalize((vec4(reflect(-vw, normal), 0.) * viewMatrix).xyz); sGlow += shine_(rw, .6 + sRough * 5.) * film * (.022 + 1.7 * film_(max(dot(vw, normal), 0.))) + diffuseColor.rgb * sea_() * max(.3 - .6 * dot(nw, uLevel), 0.); }`],
     (s) => lights(s).replace('#include <opaque_fragment>', 'outgoingLight *= mix(vec3(1.), uShelter, .7);\n#include <opaque_fragment>'), { uDye: dye, uBoard: size, uFeet: feet, ...READABLE, ...DAMP });
   return { material: m, dye, size, feet };
 }
@@ -183,22 +188,67 @@ export class Cord {
     for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) { const a = i * m + j, b = i * m + ((j + 1) % m); index.push(a, a + m, b, b, a + m, b + m); }
     g.setAttribute('position', this.at); g.setAttribute('normal', this.out); g.setIndex(index);
     this.mesh = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: colour, roughness: 0.35, side: THREE.DoubleSide })); this.mesh.frustumCulled = false; this.mesh.castShadow = true;
+    // From some way off it is thinner than a point of the picture, and would fall apart into dashes. So it never gets thinner than that.
+    const { material } = this.mesh; material.onBeforeCompile = (s) => { s.vertexShader = s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>\ntransformed += normal * max(0., length(cameraPosition - (modelMatrix * vec4(transformed, 1.)).xyz) * .00095 - ${r.toFixed(5)});`); }; material.customProgramCacheKey = () => `cord ${r}`;
   }
   lay(a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3, d: THREE.Vector3) {
-    const { n, m, r, at, out, form } = this;
-    for (let i = 0; i <= n; i++) {
-      const t = i / n, s = 1 - t; p.set(0, 0, 0).addScaledVector(a, s * s * s).addScaledVector(b, 3 * s * s * t).addScaledVector(c, 3 * s * t * t).addScaledVector(d, t * t * t);
-      go.set(0, 0, 0).addScaledVector(a, -s * s).addScaledVector(b, s * s - 2 * s * t).addScaledVector(c, 2 * s * t - t * t).addScaledVector(d, t * t); if (go.lengthSq() < 1e-9) go.subVectors(d, a); go.normalize();
-      side.set(go.z, 0.0001, -go.x).normalize(); up.crossVectors(go, side).normalize(); const [wide, thick] = form ? form(t) : ROUND;
-      for (let j = 0; j < m; j++) { const w = (j / m) * Math.PI * 2, x = Math.cos(w), y = Math.sin(w), k = i * m + j; out.setXYZ(k, side.x * x + up.x * y, side.y * x + up.y * y, side.z * x + up.z * y); const g = x * wide * r, h = y * thick * r; at.setXYZ(k, p.x + side.x * g + up.x * h, p.y + side.y * g + up.y * h, p.z + side.z * g + up.z * h); }
+    for (let i = 0; i <= this.n; i++) {
+      const t = i / this.n, s = 1 - t; p.set(0, 0, 0).addScaledVector(a, s * s * s).addScaledVector(b, 3 * s * s * t).addScaledVector(c, 3 * s * t * t).addScaledVector(d, t * t * t);
+      go.set(0, 0, 0).addScaledVector(a, -s * s).addScaledVector(b, s * s - 2 * s * t).addScaledVector(c, 2 * s * t - t * t).addScaledVector(d, t * t); if (go.lengthSq() < 1e-9) go.subVectors(d, a); this.ring(i, t);
     }
-    at.needsUpdate = out.needsUpdate = true;
+    this.at.needsUpdate = this.out.needsUpdate = true;
+  }
+  /** Through a row of points, three numbers each, in a soft line. */
+  through(row: Float64Array) {
+    const last = row.length / 3 - 1;
+    for (let i = 0; i <= this.n; i++) {
+      const t = i / this.n, e = t * last, j = Math.min(Math.floor(e), last - 1), x = e - j;
+      for (let k = 0; k < 3; k++) { const b = row[j * 3 + k], c = row[j * 3 + 3 + k], a = j ? row[j * 3 - 3 + k] : 2 * b - c, d = j < last - 1 ? row[j * 3 + 6 + k] : 2 * c - b; p.setComponent(k, b + 0.5 * x * (c - a + x * (2 * a - 5 * b + 4 * c - d + x * (3 * (b - c) + d - a)))); go.setComponent(k, 0.5 * (c - a + x * (2 * (2 * a - 5 * b + 4 * c - d) + 3 * x * (3 * (b - c) + d - a)))); }
+      this.ring(i, t);
+    }
+    this.at.needsUpdate = this.out.needsUpdate = true;
+  }
+  /** One slice of it, at p, the way go shows. */
+  private ring(i: number, t: number) {
+    const { m, r, at, out, form } = this; if (go.lengthSq() < 1e-12) go.set(0, 0, 1); go.normalize(); side.set(go.z, 0.0001, -go.x).normalize(); up.crossVectors(go, side).normalize(); const [wide, thick] = form ? form(t) : ROUND;
+    for (let j = 0; j < m; j++) { const w = (j / m) * Math.PI * 2, x = Math.cos(w), y = Math.sin(w), k = i * m + j; out.setXYZ(k, side.x * x + up.x * y, side.y * x + up.y * y, side.z * x + up.z * y); const g = x * wide * r, h = y * thick * r; at.setXYZ(k, p.x + side.x * g + up.x * h, p.y + side.y * g + up.y * h, p.z + side.z * g + up.z * h); }
   }
   dispose() { this.mesh.geometry.dispose(); this.mesh.material.dispose(); }
 }
 const ROUND = [1, 1] as const;
 /** A leash: round, a joint that turns at the ankle, and a flat strap where it lies over the edge of the board. */
-export const leash = () => new Cord(0.0036, 0x15181b, 34, 7, (t) => { const k = smooth(0.84, 0.86, t), j = Math.max(Math.exp(-(((t - 0.84) / 0.012) ** 2)), smooth(0.045, 0.035, t)); return [1 + 1.9 * k + 0.9 * j * (1 - k), 1 - 0.45 * k + 0.9 * j * (1 - k)]; });
+export const leash = () => new Cord(0.0043, 0x15181b, 34, 7, (t) => { const k = smooth(0.84, 0.86, t), j = Math.max(Math.exp(-(((t - 0.84) / 0.012) ** 2)), smooth(0.045, 0.035, t)); return [1 + 1.9 * k + 0.9 * j * (1 - k), 1 - 0.45 * k + 0.9 * j * (1 - k)]; });
+/** What the leash does between its two ends: a row of weights on a cord. It sags, swings after him and lies on the deck; water holds it back, so that while he rides it trails behind the tail. Everything in the world. */
+export class Swing {
+  private readonly was: Float64Array; private fresh = true; private readonly from = new THREE.Vector3(); private readonly now = new THREE.Vector3();
+  constructor(/** Three numbers for each weight. */ readonly row: Float64Array, private readonly long: number) { this.was = new Float64Array(row.length); }
+  cut() { this.fresh = true; }
+  /** a, b: its ends. at, turn: the board. wet: a point on the water; out: the way out of it. */
+  step(dt: number, a: THREE.Vector3, b: THREE.Vector3, at: THREE.Vector3, turn: THREE.Quaternion, lines: Lines, wet: THREE.Vector3, out: THREE.Vector3) {
+    const { row, was } = this, last = row.length / 3 - 1, each = Math.max(this.long, 1.06 * a.distanceTo(b)) / last; q.copy(turn).invert(); // far from the board it is a longer one, or it would be a rod
+    if (this.fresh || (row[0] - a.x) ** 2 + (row[1] - a.y) ** 2 + (row[2] - a.z) ** 2 > 9) { // from nothing: a loop that hangs behind the tail
+      this.fresh = false; side.set(0, 0, 1).applyQuaternion(turn); for (let i = 0; i <= last; i++) { const t = i / last, k = Math.sin(t * Math.PI) * this.long * 0.4; p.lerpVectors(a, b, t).addScaledVector(side, k); row[i * 3] = p.x; row[i * 3 + 1] = p.y - k * 0.2; row[i * 3 + 2] = p.z; } was.set(row); this.from.copy(at);
+    }
+    const { from, now } = this, n = Math.min(6, Math.ceil(dt * 120)), h = n ? dt / n : 0, ax = row[0], ay = row[1], az = row[2], bx = row[last * 3], by = row[last * 3 + 1], bz = row[last * 3 + 2];
+    for (let s = 1; s <= n; s++) {
+      const t = s / n; now.lerpVectors(from, at, t);
+      for (let i = 1; i < last; i++) {
+        const o = i * 3, under = (wet.x - row[o]) * out.x + (wet.y - row[o + 1]) * out.y + (wet.z - row[o + 2]) * out.z, keep = Math.exp(-h * (under > 0 ? 14 : 1.1)), fall = under > 0 ? 1.5 : -9.81; // in the water it floats a little
+        for (let k = 0; k < 3; k++) { const x = row[o + k], v = (x - was[o + k]) * keep; was[o + k] = x; row[o + k] = x + v + (k === 1 ? fall * h * h : 0); }
+      }
+      row[0] = mix(ax, a.x, t); row[1] = mix(ay, a.y, t); row[2] = mix(az, a.z, t); row[last * 3] = mix(bx, b.x, t); row[last * 3 + 1] = mix(by, b.y, t); row[last * 3 + 2] = mix(bz, b.z, t);
+      for (let pass = 0; pass < 10; pass++) for (let e = 0; e < last; e++) {
+        const i = pass & 1 ? last - 1 - e : e, o = i * 3, dx = row[o + 3] - row[o], dy = row[o + 4] - row[o + 1], dz = row[o + 5] - row[o + 2], l = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1e-6, near = i === 0 ? 0 : i === last - 1 ? 1 : 0.5, far = (l - each) / l; if (far < 0 && l > each * 0.6) continue; // it can be pushed together, but not pulled apart
+        row[o] += dx * far * near; row[o + 1] += dy * far * near; row[o + 2] += dz * far * near; row[o + 3] -= dx * far * (1 - near); row[o + 4] -= dy * far * (1 - near); row[o + 5] -= dz * far * (1 - near);
+      }
+      for (let i = 1; i < last; i++) { // not through the board
+        const o = i * 3; p.set(row[o], row[o + 1], row[o + 2]).sub(now).applyQuaternion(q); const L = lines.board.long / 2; if (p.z > L || p.z < -L || Math.abs(p.x) > lines.wide(p.z)) continue; const top = lines.deck(p.x, p.z) + 0.005, low = lines.bottom(lines.share(p.z)); if (p.y > top || p.y < low - 0.02) continue;
+        p.y = p.y > (top + low) / 2 - 0.02 ? top : low - 0.02; p.applyQuaternion(turn).add(now); row[o] = p.x; row[o + 1] = p.y; row[o + 2] = p.z;
+      }
+    }
+    from.copy(at);
+  }
+}
 /** The padded strap around the ankle, closed at the side, with a small block the leash hangs on. Its middle is where it is, up is along the leg, the block looks to +z. */
 export function cuff(): THREE.BufferGeometry {
   const ring: Part = { at: [], spot: [], index: [], finish: 3 }, n = 24, form: Pair[] = [[0.036, -0.024], [0.0408, -0.0255], [0.0432, -0.0225], [0.0438, -0.012], [0.0424, -0.0105], [0.0427, 0.0105], [0.0441, 0.012], [0.0438, 0.0225], [0.0414, 0.0255], [0.036, 0.024]], m = form.length;
@@ -210,4 +260,4 @@ export function cuff(): THREE.BufferGeometry {
   }
   return weld(parts);
 }
-const p = new THREE.Vector3(), go = new THREE.Vector3(), side = new THREE.Vector3(), up = new THREE.Vector3();
+const q = new THREE.Quaternion(), p = new THREE.Vector3(), go = new THREE.Vector3(), side = new THREE.Vector3(), up = new THREE.Vector3();

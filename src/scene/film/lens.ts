@@ -68,15 +68,16 @@ export class Film {
   /** How far the camera has come since the last picture and where the rider and the end of his shadow are, all as the camera sees them; how much of the way the film was exposed for. */
   readonly ride = { uGo: { value: new THREE.Vector3() }, uMe: { value: new THREE.Vector3() }, uShadow: { value: new THREE.Vector3() }, uOpen: { value: 0 } };
   constructor(common: Record<string, THREE.IUniform>, glow: THREE.Texture, mark: THREE.Texture) {
-    this.pass = new Pass({ ...common, ...this.ride, tMark: { value: mark }, tPic: { value: null }, tEye: { value: null }, tGlow: { value: glow }, uSun: { value: new THREE.Vector4() }, uTint: { value: new THREE.Color() }, uSharp: { value: 0.5 }, uGlow: { value: 0.1 }, uNight: { value: 0 }, uGrain: { value: 1 } }, /* glsl */ `
-      varying vec2 vUv; flat varying vec2 vEye; uniform sampler2D tPic, tGlow; uniform vec4 uSun; uniform vec3 uTint; uniform float uSharp, uGlow, uBase, uNight, uGrain, uFrame, uOpen; uniform highp sampler2D tMark; uniform mat4 uPast; uniform vec3 uGo, uMe, uShadow; uniform vec2 uIn; ${WHERE}
+    this.pass = new Pass({ ...common, ...this.ride, tMark: { value: mark }, tPic: { value: null }, tEye: { value: null }, tGlow: { value: glow }, uSun: { value: new THREE.Vector4() }, uTint: { value: new THREE.Color() }, uSharp: { value: 0.5 }, uGlow: { value: 0.1 }, uNight: { value: 0 }, uKeen: { value: 0 }, uGrain: { value: 1 } }, /* glsl */ `
+      varying vec2 vUv; flat varying vec2 vEye; uniform sampler2D tPic, tGlow; uniform vec4 uSun; uniform vec3 uTint; uniform float uSharp, uGlow, uBase, uNight, uKeen, uGrain, uFrame, uOpen; uniform highp sampler2D tMark; uniform mat4 uPast; uniform vec3 uGo, uMe, uShadow; uniform vec2 uIn; ${WHERE}
       /** The curve of a film: shade stays rich, and what is very bright loses its colour before it turns white. After Troy Sobotka's AgX, with more contrast in the middle. */
       vec3 film(vec3 c) {
         c = mat3(.6274, .0691, .0164, .3293, .9195, .0880, .0433, .0113, .8956) * c;
         c = mat3(.856627153315983, .137318972929847, .11189821299995, .0951212405381588, .761241990602591, .0767994186031903, .0482516061458583, .101439036467562, .811302368396859) * c;
         vec3 x = clamp((log2(max(c, 1e-10)) + 12.47393) / 16.5, 0., 1.), x2 = x * x, x4 = x2 * x2;
         c = 15.5 * x4 * x2 - 40.14 * x4 * x + 31.96 * x4 - 6.868 * x2 * x + .4298 * x2 + .1191 * x - .00232;
-        c = pow(max(c, 0.), vec3(mix(1.4, 1.2, uNight))) * 1.075; float g = dot(c, vec3(.2126, .7152, .0722)); c = g + (c - g) * 1.12;
+        c = pow(max(c, 0.), vec3(mix(1.4, 1.2, uNight))) * 1.075; float g = dot(c, vec3(.2126, .7152, .0722)); c = g + (c - g) * (1.12 + .16 * uKeen);
+        vec3 c4 = c * c; c *= (1. + .15 * uKeen) / (1. + .15 * uKeen * c4 * c4); // out on the water the air is clear: foam and clouds in the sun come close to white
         c = mat3(1.1271005818144368, -.1413297634984383, -.14132976349843826, -.11060664309660323, 1.157823702216272, -.11060664309660294, -.016493938717834573, -.016493938717834257, 1.2519364065950405) * c;
         return clamp(mat3(1.6605, -.1246, -.0182, -.5876, 1.1329, -.1006, -.0728, -.0083, 1.1187) * pow(max(c, 0.), vec3(2.2)), 0., 1.);
       }
@@ -108,9 +109,9 @@ export class Film {
           vec3 sun = uTint * vEye.y; c += sun * (star * smoothstep(0., .012, r) * .9 + exp(-r * 26.) * 1.6 + .05 * exp(-r * r * 9.));
           for (int i = 0; i < 2; i++) { vec2 g = (vUv - mix(uSun.xy, vec2(.5), i == 0 ? 1.55 : 2.2)) / vec2(uSun.w, 1.); float k = i == 0 ? .035 : .09, f = length(g) / k; c += sun * vec3(.5, .8, 1.) * .012 * (1. - smoothstep(.82, 1., f)) * (.35 + .65 * f * f); }
         }
-        vec2 v = (vUv - .5) * vec2(1.08, .92); float dark = 1. / (1. + dot(v, v) * mix(.8, .5, uNight)); c *= dark * dark;
+        vec2 v = (vUv - .5) * vec2(1.08, .92); float dark = 1. / (1. + dot(v, v) * mix(mix(.8, .3, uKeen), .5, uNight)); c *= dark * dark;
         // Shade a little cooler, light a little warmer, as film has it.
-        float g = dot(c, vec3(.2126, .7152, .0722)); c *= mix(mix(vec3(.935, 1.01, 1.06), vec3(1.035, 1., .945), smoothstep(.015, .55, g)), vec3(1.), uNight * .7);
+        float g = dot(c, vec3(.2126, .7152, .0722)); c *= mix(mix(vec3(.935, 1.01, 1.06), mix(vec3(1.035, 1., .945), vec3(1.005, 1., .995), uKeen), smoothstep(.015, .55, g)), vec3(1.), uNight * .7);
         c = film(c); g = dot(c, vec3(.2126, .7152, .0722));
         gl_FragColor = vec4(c, 1.);
         #include <colorspace_fragment>
@@ -120,7 +121,7 @@ export class Film {
   }
   run(r: THREE.WebGLRenderer, pic: THREE.Texture, eye: THREE.Texture, sun: THREE.Vector4, tint: THREE.Color, night: number, sharp: number, to: THREE.WebGLRenderTarget | null = null) {
     const u = this.pass.on;
-    u.tPic.value = pic; u.tEye.value = eye; u.uSun.value.copy(sun); u.uTint.value.copy(tint); u.uNight.value = night; u.uGlow.value = 0.05 + night * 0.05; u.uSharp.value = sharp;
+    u.tPic.value = pic; u.tEye.value = eye; u.uSun.value.copy(sun); u.uTint.value.copy(tint); u.uNight.value = night; u.uKeen.value = (1 - shutter.value) * (1 - night); u.uGlow.value = 0.05 + night * 0.05; u.uSharp.value = sharp;
     this.pass.run(r, to);
   }
 }

@@ -60,10 +60,11 @@ describe('the surfer', () => {
     }
   });
 
-  it('feels the wall of a tube, and holds the edge with the wave in the back', () => {
-    for (const b of [right, left]) {
-      act(b, BOARDS[0], slope(45), () => ({ tube: 0.7, crouch: 0.8, s: 0.4 })); const { rig, turn } = fig.poses, e = b.side === 'right' ? 0 : 1, i = rig.arms[e].fingers[2][1], up = new THREE.Vector3(0, Math.SQRT1_2, 0), f = frameOf(b); up.x = f.nx * Math.SQRT1_2; up.z = f.nz * Math.SQRT1_2;
-      const over = v.copy(rig.s.at[i]).applyQuaternion(turn).dot(up); expect(Math.abs(over), b.side).toBeLessThan(0.2);
+  // At 60 degrees and more, as the wall of a tube is at the height of a shoulder. A flatter one behind his back is out of reach of a man who stands.
+  it('stands in a tube, feels the wall on either side, and keeps out of it', () => {
+    for (const deg of [60, 72]) for (const b of [right, left]) {
+      act(b, BOARDS[0], slope(deg), () => ({ tube: 0.7, crouch: 0.8, s: 0.4 })); const { rig, turn, board } = fig.poses, { at } = rig.s, e = b.side === 'right' ? 0 : 1, f = frameOf(b), a = (deg * Math.PI) / 180, out = new THREE.Vector3(f.nx * Math.sin(a), Math.cos(a), f.nz * Math.sin(a)), off = (i: number) => v.copy(at[i]).applyQuaternion(turn).dot(out);
+      expect(Math.abs(off(rig.arms[e].fingers[2][1])), `hand, ${b.side}, ${deg}`).toBeLessThan(0.2); expect(Math.min(off(0), off(3), off(5)), `body, ${b.side}, ${deg}`).toBeGreaterThan(0.12); expect(at[0].distanceTo(board), `hips, ${b.side}, ${deg}`).toBeGreaterThan(0.45);
     }
   });
 

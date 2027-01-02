@@ -7,9 +7,9 @@ import { small } from '../scene/pack';
 import type { Lines } from './board';
 import type { Frame } from './frame';
 import type { Place } from './place';
-import type { Poses } from './poses';
+import { below, type Poses } from './poses';
 import { colourOf } from './sea';
-import type { Moment, Spot } from './types';
+import type { Moment, Spot, Surfer } from './types';
 import { DAMP, level, sea, WET } from './wet';
 
 // Where the board and the water meet. Without this he would stand on the picture of a wave and not in the water. Three things: a net that lies on the water
@@ -17,7 +17,7 @@ import { DAMP, level, sea, WET } from './wet';
 // edges of the board peel out of the water; and the drops that fly off them and run off his hands, his knees and his hair.
 // What rides far behind the tail and the fans of a hard turn belong to foam.ts.
 
-const spot: Spot = { n: 0, y: 0, nu: 0, nn: 0, ny: 1, tn: -1, ty: 0 }, M = new THREE.Matrix4(), I = new THREE.Matrix4(), v = new THREE.Vector3(), w = new THREE.Vector3(), d = new THREE.Vector3(), q = new THREE.Quaternion(), along = new THREE.Vector3(), rise = new THREE.Vector3(), up = new THREE.Vector3(), ahead = new THREE.Vector3(), right = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0);
+const spot: Spot = { n: 0, y: 0, nu: 0, nn: 0, ny: 1, tn: -1, ty: 0 }, M = new THREE.Matrix4(), I = new THREE.Matrix4(), v = new THREE.Vector3(), w = new THREE.Vector3(), d = new THREE.Vector3(), q = new THREE.Quaternion(), along = new THREE.Vector3(), rise = new THREE.Vector3(), hit = new THREE.Vector3(), up = new THREE.Vector3(), ahead = new THREE.Vector3(), right = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0);
 /** The net: metres to the side, and metres ahead of the nose, along the board as shares of it, and metres behind the tail. Close where the board is. On a phone only as far as there is foam, and without his shadow: every point of it costs as much as one of the water. */
 const FEW = small(), HALF = FEW ? [0.12, 0.23, 0.35, 0.65] : [0.11, 0.21, 0.3, 0.46, 0.8, 1.25, 1.8], SIDE = [...HALF.map((x) => -x).reverse(), 0, ...HALF], AHEAD = FEW ? [0.25] : [1.2, 0.6, 0.25], ON = FEW ? 9 : 11, BEHIND = FEW ? [0.15, 0.5, 1.15] : [0.15, 0.4, 0.8, 1.25, 1.8];
 const ROWS = AHEAD.length + ON + BEHIND.length, COLS = SIDE.length, FLAT = ROWS * COLS;
@@ -41,7 +41,7 @@ export class Touch {
   private readonly half = new Float32Array(KNOTS); private readonly keel = new Float32Array(KNOTS); private readonly deck = new Float32Array(KNOTS); private lines: Lines | null = null;
   private readonly on = { uHalf: { value: this.half }, uKeel: { value: this.keel }, uDeck: { value: this.deck }, uLong: { value: 1.8 }, /** How far the water has run past below the board. */ uRun: { value: 0 }, uFast: { value: 0 }, uShift: { value: new THREE.Vector3() }, uHurt: { value: 1 }, /** Hands in the water, on the board as it sees them: to the right, to the tail, how deep. */ uHands: { value: [new THREE.Vector3(), new THREE.Vector3()] } };
   private readonly drops: Float32Array; private readonly spot: THREE.InstancedBufferAttribute; private readonly go: THREE.InstancedBufferAttribute; private readonly cloud: THREE.Mesh; private readonly dg = new THREE.InstancedBufferGeometry(); private next = 0; private due = [0, 0]; private readonly many: number; private readonly step = { value: 0 };
-  private readonly was = new THREE.Vector3(); private fresh = true; private run = 0; private wetness = 1; private dice = 0;
+  private readonly was = new THREE.Vector3(); private fresh = true; private run = 0; private wetness = 1; private dice = 0; /** Seconds since the board left the water. */ private aloft = 0;
 
   constructor() {
     const n = FLAT + 2 * EDGE, index: number[] = [], put = (a: number, b: number, c: number) => { index.push(a, b, c); }; this.pos = new Float32Array(n * 3); this.nor = new Float32Array(n * 3); this.lie = new Float32Array(n * 4);
@@ -49,7 +49,7 @@ export class Touch {
     for (let s = 0; s < 2; s++) for (let i = 0; i < LONG - 1; i++) for (let j = 0; j < OUT - 1; j++) { const a = FLAT + s * EDGE + i * OUT + j, b = a + OUT; put(a, b, a + 1); put(a + 1, b, b + 1); }
     for (const [name, a, k] of [['position', this.pos, 3], ['normal', this.nor, 3], ['lie', this.lie, 4]] as const) this.g.setAttribute(name, new THREE.BufferAttribute(a, k).setUsage(THREE.DynamicDrawUsage)); this.g.setIndex(index);
     this.sheet = new THREE.Mesh(this.g, this.skin()); this.sheet.frustumCulled = false; this.sheet.renderOrder = 4; this.sheet.name = 'touch';
-    this.many = FEW ? 70 : 260; this.drops = new Float32Array(this.many * KEEP); const f = (name: string) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(this.many * 4), 4); a.setUsage(THREE.DynamicDrawUsage); this.dg.setAttribute(name, a); return a; }; this.spot = f('spot'); this.go = f('go');
+    this.many = FEW ? 130 : 700; this.drops = new Float32Array(this.many * KEEP); const f = (name: string) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(this.many * 4), 4); a.setUsage(THREE.DynamicDrawUsage); this.dg.setAttribute(name, a); return a; }; this.spot = f('spot'); this.go = f('go');
     this.dg.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); this.dg.setAttribute('normal', new THREE.Float32BufferAttribute([0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0], 3)); this.dg.setIndex([0, 1, 2, 0, 2, 3]); this.dg.instanceCount = 0;
     this.cloud = new THREE.Mesh(this.dg, this.wet()); this.cloud.frustumCulled = false; this.cloud.renderOrder = 6; this.cloud.visible = false; this.cloud.name = 'drops'; this.group.add(this.sheet, this.cloud); this.group.matrixAutoUpdate = false;
   }
@@ -68,7 +68,7 @@ export class Touch {
         float over = smoothstep(.0, .02, deep) * step(off, 0.); thin_ = (.1 + .32 * smoothstep(.0, .06, deep)) * over; // it washes over the deck
         dark_ = .5 * exp(-max(off, 0.) / .05) * (1. - smoothstep(.05, .3, gap)) + .25 * exp(-max(off, 0.) / .22) * (1. - smoothstep(.1, .5, gap)); dark_ *= 1. - over;
         float aft = clamp(1. - t, 0., 1.3), rim = (.018 + .13 * aft * aft) * (.35 + .65 * uFast), line = exp(-pow(max(off, 0.) / rim, 2.)) * in_ * uFast, tail = smoothstep(-.01, .05, -t * uLong) * (1. - smoothstep(.1, 1.15, -t * uLong)) * (1. - smoothstep(.5, 1.25, x / (wide + .05 - t * uLong * .22))) * uFast;
-        float hands = 0.; for (int i = 0; i < 2; i++) if (uHands[i].z > 0.) { vec2 q = vLie.xz - uHands[i].xy; float aft = q.y + .03, v = abs(abs(q.x) - .05 * sqrt(max(aft, 0.)) - .11 * max(aft, 0.)) / (.018 + .06 * max(aft, 0.)); hands = max(hands, exp(-v * v) * smoothstep(-.04, .0, aft) * (1. - smoothstep(.35, 1.1, aft)) * uHands[i].z); dark_ = max(dark_, .4 * exp(-dot(q, q) / .004) * uHands[i].z); }
+        float hands = 0.; for (int i = 0; i < 2; i++) if (uHands[i].z > 0.) { vec2 q = vLie.xz - uHands[i].xy; float aft = q.y + .02, a_ = max(aft, 0.), v = (abs(q.x) - .09 * sqrt(a_)) / (.014 + .12 * a_), wild = smoothstep(.3, .62, b.g * .6 + e.g * .5); hands = max(hands, (exp(-v * v) * .8 + .45 * exp(-dot(q, q) / .0016)) * smoothstep(-.03, .0, aft) * (1. - smoothstep(.05, .34, aft + .1 * (a.g - .5))) * wild * uHands[i].z); dark_ = max(dark_, .4 * exp(-dot(q, q) / .004) * uHands[i].z); }
         float share = max(max(line * (.55 + .6 * e.g), tail * (.35 + .75 * e.g)), over * (.14 + .36 * uFast * smoothstep(.0, .03, deep) * (1. - .6 * smoothstep(.03, .09, deep)))) * uHurt; share = min(max(share, hands), .7); white_ = clamp((lace_ - 1. + share * (1. + soft)) / soft, 0., 1.) * smoothstep(0., .25, share);
         white_ = max(white_, .5 * smoothstep(.012, .0, abs(off)) * in_ * (.25 + .75 * uFast)); // where the edge cuts the skin of the water it is bright
       } else {
@@ -129,12 +129,17 @@ export class Touch {
     const seen = (i: number, k: number) => { w.set(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]).applyMatrix4(I); lie[i * 4] = w.x; lie[i * 4 + 1] = w.y; lie[i * 4 + 2] = w.z; lie[i * 4 + 3] = k; };
     for (let r = 0, i = 0; r < ROWS; r++) { const z = r < AHEAD.length ? -L / 2 - AHEAD[r] : r < AHEAD.length + ON ? L * ((r - AHEAD.length) / (ON - 1) - 0.5) : L / 2 + BEHIND[r - AHEAD.length - ON]; for (let j = 0; j < COLS; j++, i++) { put(i, SIDE[j], z); seen(i, -1); } }
 
-    for (let e = 0; e < 2; e++) { // what a hand does that trails in the water
-      const { s: bones } = poses.rig, i = bones.id.get(HANDS[e])!, h = on.uHands.value[e]; w.copy(bones.at[i]).applyQuaternion(poses.turn).add(poses.at); const hx = w.x, hy = w.y, hz = w.z; w.sub(v); put(0, w.dot(right), -w.dot(ahead));
-      const deep = (pos[0] - hx) * up.x + (pos[1] - hy) * up.y + (pos[2] - hz) * up.z, in_ = smooth(-0.03, 0.03, deep) * (swims ? 0 : smooth(1, 6, s.speed)); w.set(pos[0], pos[1], pos[2]); const px = w.x, py = w.y, pz = w.z; w.applyMatrix4(I); h.set(w.x, w.z, in_); put(0, SIDE[0], -L / 2 - AHEAD[0]);
+    for (let e = 0; e < 2; e++) { // what a hand does that trails in the water: only as long as its fingers are in and its elbow is not, and where the arm goes in
+      const h = on.uHands.value[e], dry = this.depth(ELBOWS[e], poses, flat ? null : wave, f, s0, rest), qx = hit.x, qy = hit.y, qz = hit.z, deep = this.depth(HANDS[e], poses, flat ? null : wave, f, s0, rest), in_ = swims || dry > -0.02 ? 0 : smooth(0, 0.025, deep) * smooth(1, 6, s.speed), k = Math.max(0, deep) / Math.max(deep - dry, 0.05) * 0.8, px = mix(hit.x, qx, k), py = mix(hit.y, qy, k), pz = mix(hit.z, qz, k); w.set(px, py, pz).applyMatrix4(I); h.set(w.x, w.z, in_);
       if (dt > 0 && in_ > 0.1) for (let n = dt * 130 * in_ * this.less + this.rnd(); n >= 1; n--) { const a = this.rnd(), b = this.rnd() * 2 - 1; this.drop(px, py, pz, up.x * 2.2 * a + right.x * b * 0.9 + gone.x * (0.3 + 0.5 * a), up.y * 2.2 * a + 0.4 + right.y * b * 0.9 + gone.y * 0.5, up.z * 2.2 * a + right.z * b * 0.9 + gone.z * (0.3 + 0.5 * a), 0.0013 + 0.0045 * this.rnd() ** 4, 0.2 + 0.3 * this.rnd()); }
     }
-    // The sheets. Each edge peels out as much water as it pushes aside: the deeper it is in, the more.
+    this.aloft = s.mode === 'air' ? this.aloft + dt : 0; if (this.aloft > 0) this.veil(lines, gone); else this.peel(s, lines, gone, near, swims, put, dt);
+    for (const k of ['position', 'normal', 'lie']) this.g.attributes[k].needsUpdate = true;
+    this.shed(s.mode === 'air' ? 3 : 1, dt, poses, lines, gone); this.fly(dt); this.fresh = false;
+  }
+  /** The sheets. Each edge peels out as much water as it pushes aside: the deeper it is in, the more. */
+  private peel(s: Surfer, lines: Lines, gone: THREE.Vector3, near: number, swims: boolean, put: (i: number, x: number, z: number) => void, dt: number) {
+    const { pos, nor, lie } = this, L = lines.board.long;
     const power = smooth(2.5, 11, s.speed) * near * (swims ? 0 : 1);
     for (let e = 0; e < 2; e++) {
       const side = e ? -1 : 1; let begun = 0;
@@ -150,17 +155,35 @@ export class Touch {
         if (dt > 0 && tall > 0.012 && this.rnd() < dt * tall * 420 * this.less) { const k = this.rnd(), h = 0.5 + 0.9 * this.rnd(); this.drop(bx + right.x * side * far * 0.6 + nx * tall, by + ny * tall, bz + right.z * side * far * 0.6 + nz * tall, right.x * side * h * 1.5 + nx * 1.7 * h + gone.x * (0.25 + 0.35 * k), right.y * side * h + ny * 1.9 * h + gone.y * 0.4, right.z * side * h * 1.5 + nz * 1.7 * h + gone.z * (0.25 + 0.35 * k), 0.0012 + 0.005 * this.rnd() ** 4, 0.25 + 0.3 * this.rnd()); }
       }
     }
-    for (const k of ['position', 'normal', 'lie']) this.g.attributes[k].needsUpdate = true;
-    this.shed(s.mode === 'air' ? 3 : 1, dt, poses, lines, gone, high); this.fly(dt); this.fresh = false;
+  }
+  /** In the air the same two sheets are the water that the board has pulled along: they hang from the back half of its edges the way he came, grow, tear and are gone after half a second. */
+  private veil(lines: Lines, gone: THREE.Vector3) {
+    const { pos, nor, lie } = this, L = lines.board.long, age = this.aloft, left = smooth(0, 0.05, age) * (1 - smooth(0.16, 0.5, age)), fast = gone.length(), far = Math.min(0.12 + age * 2.2, 0.75);
+    for (let e = 0; e < 2; e++) for (let k = 0; k < LONG; k++) {
+      const t = 0.62 * (1 - k / (LONG - 1)) ** 1.4, z = L / 2 - t * L, side = e ? -1 : 1, i = FLAT + e * EDGE + k * OUT, torn = 0.62 + 0.38 * Math.sin(z * 17 + e * 2.3) * Math.sin(z * 7.1 + e + 1), long = far * torn * (1 - 0.75 * (t / 0.62)), much = left * (1 - smooth(0.4, 0.62, t)) * (0.55 + 0.45 * torn); lines.rail(side, z, v).applyMatrix4(M);
+      for (let j = 0; j < OUT; j++) {
+        const h = j / (OUT - 1), o = (i + j) * 3, c = (i + j) * 4, back = -(long * h) / Math.max(fast, 1), flare = side * 0.1 * long * h; pos[o] = v.x + gone.x * back + right.x * flare; pos[o + 1] = v.y + gone.y * back - 0.3 * long * h * h; pos[o + 2] = v.z + gone.z * back + right.z * flare;
+        nor[o] = right.x * side; nor[o + 1] = right.y * side + 0.5; nor[o + 2] = right.z * side; lie[c] = z * 1.3 + e * 3; lie[c + 1] = much; lie[c + 2] = long * h * 0.6; lie[c + 3] = h;
+      }
+    }
+  }
+  /** How far a bone is under the water, and in hit the point of the water next to it. */
+  private depth(name: string, poses: Poses, wave: Moment['wave'], f: Frame, s: number, rest: number) {
+    const { s: bones } = poses.rig; w.copy(bones.at[bones.id.get(name)!]).applyQuaternion(poses.turn).add(poses.at); if (!wave) return hit.set(w.x, rest, w.z).y - w.y;
+    below(wave, f, s, w, hit, spot); return (hit.x - w.x) * (spot.nu * f.ux + spot.nn * f.nx) + (hit.y - w.y) * spot.ny + (hit.z - w.z) * (spot.nu * f.uz + spot.nn * f.nz);
   }
   /** What runs off him, and in the air off the board. The longer ago he stood up, the less. */
-  private shed(more: number, dt: number, poses: Poses, lines: Lines, gone: THREE.Vector3, high: number) {
-    this.wetness += (0.45 - this.wetness) * (1 - Math.exp(-dt / 5)); if (dt <= 0) return; const { s: bones } = poses.rig, d2 = this.due; d2[0] += dt * 34 * more * this.wetness * this.less; d2[1] += high > 0.25 ? dt * 70 * this.less : 0;
+  private shed(more: number, dt: number, poses: Poses, lines: Lines, gone: THREE.Vector3) {
+    this.wetness += (0.45 - this.wetness) * (1 - Math.exp(-dt / 5)); if (dt <= 0) return; const { s: bones } = poses.rig, d2 = this.due; d2[0] += dt * 34 * more * this.wetness * this.less; d2[1] += this.aloft > 0 ? dt * (FEW ? 0.2 : 1) * (1700 * Math.exp(-((this.aloft / 0.36) ** 2)) + 45) * this.less : 0;
     for (; d2[0] >= 1; d2[0]--) {
       const name = FROM[Math.floor(this.rnd() * FROM.length)], i = bones.id.get(name); if (i === undefined) continue; q.copy(poses.turn).multiply(bones.turn[i]); v.copy(bones.at[i]).applyQuaternion(poses.turn).add(poses.at); v.x += (this.rnd() - 0.5) * 0.06; v.y += name === 'Head' ? 0.08 : -0.035; v.z += (this.rnd() - 0.5) * 0.06;
       this.drop(v.x, v.y, v.z, gone.x * 0.86 + (this.rnd() - 0.5) * 0.7, gone.y * 0.9 + (this.rnd() - 0.6) * 0.6, gone.z * 0.86 + (this.rnd() - 0.5) * 0.7, 0.0011 + 0.0032 * this.rnd() ** 3, 0.4 + 0.4 * this.rnd());
     }
-    for (; d2[1] >= 1; d2[1]--) { const t = this.rnd(), z = lines.board.long * (0.5 - t), side = this.rnd() > 0.5 ? 1 : -1; lines.rail(side, z, v).applyMatrix4(M); this.drop(v.x, v.y, v.z, gone.x * 0.8 + (this.rnd() - 0.5), gone.y * 0.7 - this.rnd(), gone.z * 0.8 + (this.rnd() - 0.5), 0.0013 + 0.0055 * this.rnd() ** 3, 0.35 + 0.4 * this.rnd()); }
+    // Off the board: when it has just left the water it pulls a veil after it, in threads from the tail and the back half of its edges that break up. After half a second only single drops are left.
+    for (; d2[1] >= 1; d2[1]--) {
+      const j = Math.floor(this.rnd() * 18), veil = this.aloft < 0.55, k = veil ? (j >> 1) / 9 : this.rnd(), lag = veil ? 0.016 * this.rnd() : 0, side = j & 1 ? 1 : -1, wild = veil ? 0.3 + 0.5 * this.rnd() ** 2 : 0.9; lines.rail(side, lines.board.long * (0.5 - 0.6 * k * k), v); if (k < 0.3) v.x *= 0.15 + 0.85 * hash(j, 3); v.applyMatrix4(M);
+      const slow = veil ? 0.84 + 0.13 * hash(j, 5) : 0.9, big = this.rnd(); this.drop(v.x - gone.x * slow * lag, v.y - gone.y * slow * lag, v.z - gone.z * slow * lag, gone.x * slow + (this.rnd() - 0.5) * wild, gone.y * slow - 0.5 - 0.6 * hash(j, 7) + (this.rnd() - 0.5) * wild, gone.z * slow + (this.rnd() - 0.5) * wild, (veil ? 0.0028 : 0.002) + 0.0052 * big * big * big, 0.3 + 0.4 * this.rnd());
+    }
   }
   private fly(dt: number) {
     const a = this.drops, p = this.spot.array as Float32Array, g = this.go.array as Float32Array; let n = 0; this.step.value = dt;
@@ -175,6 +198,6 @@ export class Touch {
   dispose() { this.g.dispose(); this.dg.dispose(); for (const o of [this.sheet, this.cloud]) (o.material as THREE.Material).dispose(); this.group.removeFromParent(); }
 }
 /** What trails in the water. */
-const HANDS = ['R_Finger21', 'L_Finger21'];
+const HANDS = ['R_Finger21', 'L_Finger21'], ELBOWS = ['R_Forearm', 'L_Forearm'];
 /** Where it drips from. */
 const FROM = ['R_Hand', 'L_Hand', 'R_Finger21', 'L_Finger21', 'R_Forearm', 'L_Forearm', 'R_Calf', 'L_Calf', 'Pelvis', 'Head', 'Head'];

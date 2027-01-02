@@ -272,7 +272,7 @@ const vec3 TOES[5] = vec3[5](vec3(-.03, .19, .0115), vec3(-.0095, .193, .0078), 
 /** Skin and hair of the scan, neoprene or a thin top with shorts. All of it has just been under water. */
 type Ink = [number, number, number];
 /** What he wears if nobody says anything, in light and not as on a screen. Wetsuit: body, yoke, stripe down the side. Top: body, sleeves, band across the chest, and then the shorts: cloth, band, wedge. */
-const COLD: Ink[] = [[0.0125, 0.014, 0.0165], [0.02, 0.07, 0.088], [0.16, 0.052, 0.018], [0, 0, 0], [0, 0, 0], [0, 0, 0]], WARM: Ink[] = [[0.56, 0.55, 0.5], [0.018, 0.06, 0.085], [0.62, 0.145, 0.035], [0.02, 0.038, 0.07], [0.5, 0.47, 0.4], [0.55, 0.125, 0.03]];
+const COLD: Ink[] = [[0.0125, 0.014, 0.0165], [0.02, 0.07, 0.088], [0.052, 0.06, 0.068], [0, 0, 0], [0, 0, 0], [0, 0, 0]], WARM: Ink[] = [[0.56, 0.55, 0.5], [0.018, 0.06, 0.085], [0.62, 0.145, 0.035], [0.02, 0.038, 0.07], [0.5, 0.47, 0.4], [0.55, 0.125, 0.03]];
 const ink = new THREE.Color(), light = (c: number) => { ink.set(c); return 0.3 * ink.r + 0.59 * ink.g + 0.11 * ink.b; };
 /** Other colours: of the suit or top, the shoulders or sleeves, and the stripe; null is what he came in. Only numbers change, so nothing has to be made ready. */
 export function wear(person: Person, colours: readonly [number, number, number] | null) {
@@ -294,7 +294,7 @@ function suit(map: THREE.Texture, warm: boolean) {
       float zip = max(ax - .0035, abs(p.y - 1.27) - .21); if (p.z > 0. && !limb) { float g = fwidth(ax) + 1e-5; c = mix(c, vec3(.05) * (.6 + .6 * step(.5, fract(p.y * 260.))), smoothstep(g, -g, zip) * fine); cut = min(cut, abs(ax - .016) + step(1.48, p.y) + step(p.y, 1.06)); }
       float s = fwidth(cut) + 1e-5; seam = smoothstep(.0022 + s, .0022, cut) * min(1., .004 / s); c = mix(c, c * 1.6 + .012, seam * .8); slope_ += vec2(dFdx(seam), dFdy(seam)) * .0005;
       vec2 much = gather_(p, ax, arm, limb); float high = crease_(s_, TURN_(1., 0.), .27, .0042 * much.x, slope_) * much.x; if (much.y > .02) high += crease_(s_, TURN_(.82, .57 * sg), .3, .004 * much.y, slope_) * much.y;
-      c *= .8 + .35 * min(high, 1.); if (near_ > 0.) grain_(s_, .03, .00005 * near_, slope_); sRough = .3; film = .75;`;
+      c *= .8 + .35 * min(high, 1.); if (near_ > 0.) grain_(s_, .03, .00005 * near_, slope_); sRough = .3; film = .9; rubber = 1.;`;
   const hot = /* glsl */ `
       // A thin top with short sleeves, and below it bare skin.
       float hem = limb ? (arm - .6) * .28 : .0 - 1.; if (hem > 0. || p.y < .7) { bare = true; c = TAN * (1. - .5 * exp(-max(hem, 0.) * 170.) * step(0., hem)); }
@@ -310,11 +310,11 @@ function suit(map: THREE.Texture, warm: boolean) {
   return patch(m, 'surfer' + (warm ? ' warm' : ''), ['attribute float part; varying float vPart; varying vec3 vAt, vOut; varying vec2 vPic;', 'vPart = part; vAt = position; vOut = normal; vPic = uv;'],
     [`varying float vPart; varying vec3 vAt, vOut; varying vec2 vPic; uniform sampler2D uPic; uniform vec3 uWear[6]; uniform float uBurn;
     const vec3 TAN = vec3(.3, .132, .062); ${WET} ${PARTS}`, /* glsl */ `
-    float part = floor(vPart + .5), sRough = .5, sMetal = 0., film = 0., bump = 0., seam = 0., eye = 0., away = length(vViewPosition), px = min(length(dFdx(vViewPosition)), length(dFdy(vViewPosition))), fine = 1. - smoothstep(2., 9., away), near_ = 1. - smoothstep(.0006, .002, px), arm = arm_(vAt), ax = abs(vAt.x), sg = sign(vAt.x);
+    float part = floor(vPart + .5), sRough = .5, sMetal = 0., film = 0., bump = 0., seam = 0., eye = 0., rubber = 0., hair_ = 0., away = length(vViewPosition), px = min(length(dFdx(vViewPosition)), length(dFdy(vViewPosition))), fine = 1. - smoothstep(2., 9., away), near_ = 1. - smoothstep(.0006, .002, px), arm = arm_(vAt), ax = abs(vAt.x), sg = sign(vAt.x);
     vec3 sGlow = vec3(0.), c, p = vAt; bool bare = false, limb = part == 20. && p.y > .96 && ax > .17 && arm > .03 && (arm >= 1. || length(vec3(ax, p.yz) - mix(A_, E_, arm)) < .088); vec2 slope_ = vec2(0.), dx = dFdx(vPic), dy = dFdy(vPic);
     Sides s_ = sides_(p, normalize(vOut), limb ? vec3(.693 * sg, .721, 0.) : vec3(1., 0., 0.), limb ? vec3(.721 * sg, -.693, 0.) : vec3(0., 1., 0.), vec3(0., 0., 1.));
     float whose = part > 6. ? 1. : part == 5. ? 1. - smoothstep(2.03, 2.19, arm) : 0.; // the hand begins in the colour of the arm
-    if (part < 6.) { c = mix(texture2D(uPic, vPic).rgb, TAN, whose); bare = true; if (part == 3. && (p.y > 1.65 && grey(c) < .035 || p.z > .035 && p.y > 1.64 && grey(c) < .09)) { bare = false; c *= .8; sRough = .46; film = .08; float a = textureGrad(uFold, s_.a * vec2(5.3, 1.1), s_.ax * vec2(5.3, 1.1), s_.ay * vec2(5.3, 1.1)).a, b = textureGrad(uFold, s_.b * vec2(5.3, 1.1), s_.bx * vec2(5.3, 1.1), s_.by * vec2(5.3, 1.1)).a; a = a * s_.wa + b * s_.wb; slope_ += vec2(dFdx(a), dFdy(a)) * .0014; c *= .35 + .95 * a; }
+    if (part < 6.) { c = mix(texture2D(uPic, vPic).rgb, TAN, whose); bare = true; if (part == 3. && (p.y > 1.65 && grey(c) < .035 || p.z > .035 && p.y > 1.64 && grey(c) < .09)) { bare = false; c *= .8; sRough = .34; film = .3; float a = textureGrad(uFold, s_.a * vec2(5.3, 1.1), s_.ax * vec2(5.3, 1.1), s_.ay * vec2(5.3, 1.1)).a, b = textureGrad(uFold, s_.b * vec2(5.3, 1.1), s_.bx * vec2(5.3, 1.1), s_.by * vec2(5.3, 1.1)).a; a = a * s_.wa + b * s_.wb; slope_ += vec2(dFdx(a), dFdy(a)) * .0014; c *= .35 + .95 * a; }
       // In the scan the eyes are pale, with lamps painted into them. Here they are drawn: dark, in the shade of the lid, and wet.
       if (part == 3. && p.z < -.05) {
         vec2 q = vec2(ax - .0336, p.y - 1.685); float r = length(q), e = max(fwidth(r), 1e-4), lid = .0047 * (1. - q.x * q.x / 1.5e-4) - abs(q.y); eye = smoothstep(-e, e, lid);
@@ -327,8 +327,8 @@ function suit(map: THREE.Texture, warm: boolean) {
         if (i < 4) c *= 1. - .5 * smoothstep(.0022, .0004, abs(f.x - .5 * (TOES[i].x + TOES[i].z + TOES[i + 1].x - TOES[i + 1].z))) * smoothstep(.13, .15, f.y); }
     }
     else if (part == 23.) {
-      float a = texture(uFold, vPic).a, b = texture(uFold, vPic + vec2(.006, 0.)).a; slope_ += (b - a) / .006 * vec2(dx.x, dy.x) * .0011;
-      c = mix(vec3(.011, .0068, .0042), vec3(.1, .05, .02), smoothstep(.45, .95, a) * smoothstep(1.7, 1.83, p.y) * .4) * (.45 + .8 * a); sRough = .4; film = .1; }
+      float a = texture(uFold, vPic).a, b = texture(uFold, vPic + vec2(.006, 0.)).a; slope_ += (b - a) / .006 * vec2(dx.x, dy.x) * .0015;
+      c = mix(vec3(.011, .0068, .0042), vec3(.1, .05, .02), smoothstep(.45, .95, a) * smoothstep(1.7, 1.83, p.y) * .4) * (.45 + .8 * a); sRough = .3; film = .45 * smoothstep(.3, .75, a); hair_ = .35 + a; }
     else if (part == 21.) {
       float angle = atan(p.z, ax - .11), band = abs(p.y - .6 - .03 * p.z) - .028, g = fwidth(p.y) + 1e-5, wedge = abs(p.z + .01) - .03 - (1. - p.y) * .05; wedge = max(wedge, .118 - ax); float e = fwidth(wedge) + 1e-5;
       c = uWear[3]; c = mix(c, uWear[4], smoothstep(g, -g, band)); c = mix(c, uWear[5], smoothstep(e, -e, max(wedge, -band - .0)));
@@ -350,7 +350,11 @@ function suit(map: THREE.Texture, warm: boolean) {
     if (bump > 0. && away < 14.) { float h = sqrt(grey(texture2D(uPic, vPic).rgb)); slope_ += vec2(sqrt(grey(texture2D(uPic, vPic + dx).rgb)) - h, sqrt(grey(texture2D(uPic, vPic + dy).rgb)) - h) * bump * (1. - smoothstep(6., 14., away)); }
     normal = bent_(normal, -vViewPosition, slope_);
     { vec3 vw = normalize(vViewPosition), nw = (vec4(normal, 0.) * viewMatrix).xyz, rw = normalize((vec4(reflect(-vw, normal), 0.) * viewMatrix).xyz); float nv = max(dot(vw, normal), 0.);
-      // The sky and the water in the film of water on him, and the light that comes up from the sea.
+      // The sky and the water in the film of water on him, and the light that comes up from the sea. Black rubber throws back next to nothing of its own colour, but it has a dull shine to all sides: cool from above, green from below.
+      if (hair_ > 0.) { // Wet hair shines like a bundle of wires: a band across the strands where they lie right between the sun and the eye, broken up by each of them.
+        vec3 run = normalize(dFdx(vViewPosition) * dy.x - dFdy(vViewPosition) * dx.x + 1e-9), sun = (viewMatrix * vec4(uSun, 0.)).xyz, h = normalize(vw + sun); run = normalize(run + normal * (hair_ - .85) * .5); float k = dot(run, h); k = 1. - k * k;
+        sGlow += uSunColour * (.05 * pow(k, 40.) + .012 * pow(k, 8.)) * hair_ * smoothstep(-.1, .45, dot(normal, sun)) * smoothstep(.0, .06, uSun.y) * smoothstep(.6, 1., uShelter.g); }
+      if (rubber > 0.) sGlow += rubber * mix(sea_() * 1.6, uTop, smoothstep(-.35, .7, dot(nw, uLevel))) * (.012 + .07 * pow(1. - nv, 3.));
       sGlow += shine_(rw, 1. + sRough * 5.) * film * film_(nv) + diffuseColor.rgb * sea_() * (max(.3 - .6 * dot(nw, uLevel), 0.) + 2.4 * (1. - uShelter.g)); } // and in the tube it comes from all sides
     // The light of the jet on the back of the legs.
     if (uBurn > .01) sGlow += diffuseColor.rgb * vec3(1., .62, .36) * uBurn * mix(2.2, .8, uNight) * smoothstep(1.16, .95, vAt.y) * smoothstep(-.1, .75, vAt.y) * smoothstep(-.05, .07, vAt.z);`],
