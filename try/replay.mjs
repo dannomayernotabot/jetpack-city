@@ -12,7 +12,7 @@ p.on('console', (m) => console.log('page:', m.text().slice(0, 300)));
 await p.goto('http://127.0.0.1:5599/');
 console.log(await p.evaluate(() => {
   const gl = (window.gl = document.getElementById('c').getContext('webgl2', { antialias: false })); window.dbg = gl.getExtension('WEBGL_debug_shaders'); gl.getExtension('EXT_color_buffer_float'); gl.getExtension('OES_texture_float_linear'); const e = gl.getExtension('WEBGL_debug_renderer_info');
-  const fb = (n) => { const f = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, f); const at = []; for (let i = 0; i < n; i++) { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA16F, 4, 4); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + i, gl.TEXTURE_2D, t, 0); at.push(gl.COLOR_ATTACHMENT0 + i); } gl.drawBuffers(at); return f; };
+  const fb = (n) => { const f = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, f); const at = []; for (let i = 0; i < n; i++) { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA16F, 4, 4); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + i, gl.TEXTURE_2D, t, 0); at.push(gl.COLOR_ATTACHMENT0 + i); } gl.drawBuffers(at); gl.bindTexture(gl.TEXTURE_2D, null); return f; };
   window.fbs = { 1: fb(1), 2: fb(2) }; return gl.getParameter(e.UNMASKED_RENDERER_WEBGL) + ' | parallel ' + !!gl.getExtension('KHR_parallel_shader_compile');
 }));
 const all = [];

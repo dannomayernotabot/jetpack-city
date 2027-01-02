@@ -1,7 +1,15 @@
 // node game.mjs <url> <out folder> [seconds at most]: starts the real game on Direct3D 11 and writes down when the page stood still and which shaders were late.
 import pw from 'playwright-core';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-const [, , url, out, most = '240'] = process.argv, rest = (ms) => new Promise((r) => setTimeout(r, ms)); mkdirSync(out, { recursive: true });
+import { createServer } from 'node:http';
+import { extname, join } from 'node:path';
+// url: an address, or dist:<folder>#<place> for a build of this branch.
+let [, , url, out, most = '240'] = process.argv; const rest = (ms) => new Promise((r) => setTimeout(r, ms)); mkdirSync(out, { recursive: true });
+if (url.startsWith('dist:')) {
+  const [dir, at = ''] = url.slice(5).split('#'), kinds = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.png': 'image/png', '.wasm': 'application/wasm', '.json': 'application/json' };
+  createServer((q, a) => { const f = decodeURIComponent(new URL(q.url, 'http://x').pathname).replace('/jetpack-city', ''); try { const body = readFileSync(join(dir, f === '/' ? 'index.html' : f)); a.writeHead(200, { 'content-type': kinds[extname(f) || '.html'] ?? 'application/octet-stream' }).end(body); } catch { a.writeHead(404).end(); } }).listen(5601, '127.0.0.1');
+  url = 'http://127.0.0.1:5601/jetpack-city/' + (at ? '#' + at : '');
+}
 const b = await pw.chromium.launch({ channel: 'chrome', headless: true, args: [`--use-angle=${process.env.ANGLE ?? 'd3d11-warp'}`, '--enable-gpu', '--ignore-gpu-blocklist', '--disable-gpu-shader-disk-cache', '--disable-gpu-watchdog'] });
 const c = await b.newContext({ viewport: { width: 480, height: 270 } }), p = await c.newPage(); p.setDefaultTimeout(600000);
 await p.route(/goatcounter/, (r) => r.abort());
