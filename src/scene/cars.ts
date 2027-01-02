@@ -74,7 +74,7 @@ float soft_(vec2 p, vec2 r) {
   return 1. - smoothstep(.06, 1.4, dot(q, q));
 }
 // Work in the turning head's frame, in metres from the middle of the skull.
-vec3 face_(vec3 p, vec3 n, vec3 flesh, float cut, float beard) {
+vec3 face_(vec3 p, vec3 flesh, float cut, float beard) {
   float x = abs(p.x), y = p.y, front = smoothstep(.006, .065, -p.z);
   vec3 skin = flesh, hair = mix(vec3(.012, .009, .008), vec3(.123, .076, .043), cut * cut * cut);
   float line = .031 - .57 * p.z - .038 * smoothstep(.05, .075, x) + p.x * (.32 - cut * .5);
@@ -94,10 +94,11 @@ vec3 face_(vec3 p, vec3 n, vec3 flesh, float cut, float beard) {
     skin *= 1. - .42 * soft_(vec2(x, y + .036), vec2(.016, .007));
   }
   float ear = soft_(vec2(p.z, y + .014), vec2(.018, .031));
-  skin = mix(skin, flesh * (.65 + .44 * smoothstep(.0, .75, ear)), ear);
-  return skin * shade_(n);
+  return mix(skin, flesh * (.65 + .44 * smoothstep(.0, .75, ear)), ear);
 }
 void driver_(vec3 a, vec3 d, float detail, inout float nearest, inout vec3 colour) {
+  // What the ray meets last has this colour in the light and this normal. Shade it once at the end: Direct3D compiles a function anew at every call.
+  vec3 lit = vec3(0.), n = vec3(.0, 1., .0);
   // One stable set of colours per car, independent of the lane or batch.
   vec4 style = fract(vWhich * vec4(.000173, .000331, .000479, .000719));
   vec3 skin = mix(vec3(.087, .034, .019), uSkin, style.x);
@@ -117,33 +118,33 @@ void driver_(vec3 a, vec3 d, float detail, inout float nearest, inout vec3 colou
     vec3 nose = vec3(.0, -.017, -.103), r = vec3(.015, .024, .019);
     float tip = ball_(h - nose, ray, r);
     if (tip < min(t, nearest)) {
-      vec3 n = normalize((h + ray * tip - nose) / (r * r)); n.xz = n.xz * rot;
-      nearest = tip; colour = skin * shade_(n) * (.86 + .32 * n.y);
+      n = normalize((h + ray * tip - nose) / (r * r)); n.xz = n.xz * rot;
+      nearest = tip; colour = vec3(0.); lit = skin * (.86 + .32 * n.y);
     }
   }
   if (t < nearest) {
     vec3 p = h + ray * t;
-    nearest = t; colour = p.y + .55 * p.z > .01 ? vec3(.027, .019, .014) : skin;
+    nearest = t; colour = p.y + .55 * p.z > .01 ? vec3(.027, .019, .014) : skin; lit = vec3(0.);
     if (detail > .0) {
-      vec3 n = (q + l * t) / (skull * skull); n.y -= .24 * n.z; n.xz = n.xz * rot;
-      colour = mix(colour, face_(p, normalize(n), skin, style.y, style.z), detail);
+      n = (q + l * t) / (skull * skull); n.y -= .24 * n.z; n.xz = n.xz * rot;
+      colour *= 1. - detail; lit = face_(p, skin, style.y, style.z) * detail;
     }
   }
   vec3 body = a - vec3(.0, -.153, -.17);
   t = ball_(body, d, vec3(.239, .29, .14));
   if (t < nearest) {
-    nearest = t; colour = shirt;
+    nearest = t; colour = shirt; lit = vec3(0.);
     if (detail > .0) {
       vec3 p = body + d * t;
       // The belt comes over the shoulder nearest the door.
       float strap = abs(vGo.z * p.x - .76 * p.y + .085);
-      colour = mix(vec3(.013, .015, .019), shirt, smoothstep(.024, .03, strap));
-      colour *= shade_(normalize(p * vec3(.34, .23, 1.))) * (.36 + .64 * smoothstep(.055, .14, length(p.xz)));
+      colour = vec3(0.); n = p * vec3(.34, .23, 1.);
+      lit = mix(vec3(.013, .015, .019), shirt, smoothstep(.024, .03, strap)) * (.36 + .64 * smoothstep(.055, .14, length(p.xz)));
     }
   }
   if (detail > .0) {
     t = ball_(a - vec3(.0, .116, -.19), d, vec3(.06, .086, .06));
-    if (t < nearest) { nearest = t; colour = skin * .39; }
+    if (t < nearest) { nearest = t; colour = skin * .39; lit = vec3(0.); }
   }
   // Bent sleeves rise from the elbows to the wheel. The thumb wraps inside the rim.
   vec3 sleeve = vec3(d.x, d.y + .355 * d.z, d.z);
@@ -154,33 +155,33 @@ void driver_(vec3 a, vec3 d, float detail, inout float nearest, inout vec3 colou
       t = ball_(shoulder, d, vec3(.071, .149, .09));
       if (t < nearest) {
         vec3 p = shoulder + t * d;
-        nearest = t; colour = shirt * shade_(normalize(p * vec3(1., .23, .62))) * (.6 + .4 * smoothstep(-.05, .08, p.y));
+        nearest = t; colour = vec3(0.); n = p * vec3(1., .23, .62); lit = shirt * (.6 + .4 * smoothstep(-.05, .08, p.y));
       }
     }
     vec3 arm = a - vec3(.186 * side, -.008, -.385);
     arm.y += .355 * arm.z;
     t = ball_(arm, sleeve, vec3(.06, .058, .211));
     if (t < nearest) {
-      nearest = t; colour = shirt;
+      nearest = t; colour = shirt; lit = vec3(0.);
       if (detail > .0) {
         vec3 p = arm + sleeve * t;
-        colour *= shade_(normalize(vec3(p.xy, .08 * p.z))) * (.55 + .45 * smoothstep(-.174, -.155, p.z));
+        colour = vec3(0.); n = vec3(p.xy, .08 * p.z); lit = shirt * (.55 + .45 * smoothstep(-.174, -.155, p.z));
       }
     }
     vec3 hand = a - vec3(.166 * side, .063, -.602);
     t = ball_(hand, d, vec3(.034, .047, .06));
     if (t < nearest) {
-      nearest = t; colour = skin;
+      nearest = t; colour = skin; lit = vec3(0.);
       if (detail > .0) {
         vec3 p = hand + d * t;
-        colour *= shade_(normalize(p * vec3(1., .6, .41)));
-        colour *= 1. - .24 * smoothstep(.0, .032, -p.z) * smoothstep(.2, .9, cos(355. * (p.y - side * p.x * .33)));
+        colour = vec3(0.); n = p * vec3(1., .6, .41);
+        lit = skin * (1. - .24 * smoothstep(.0, .032, -p.z) * smoothstep(.2, .9, cos(355. * (p.y - side * p.x * .33))));
       }
     }
     if (detail > .0) {
       vec3 thumb = hand - vec3(-.03 * side, -.008, .018);
       t = ball_(thumb, d, vec3(.022, .014, .028));
-      if (t < nearest) { nearest = t; colour = skin * shade_(normalize((thumb + d * t) * vec3(.45, 1., .25))); }
+      if (t < nearest) { nearest = t; colour = vec3(0.); n = (thumb + d * t) * vec3(.45, 1., .25); lit = skin; }
     }
   }
   float den = d.z - d.y * .38;
@@ -190,9 +191,10 @@ void driver_(vec3 a, vec3 d, float detail, inout float nearest, inout vec3 colou
     float rim = abs(length(p) - .175);
     if (wheel > 0. && wheel < nearest && (rim < .017 || (abs(p.x) < .174 && abs(p.y) < .022) || length(p) < .077)) {
       float pad = 1. - smoothstep(.052, .076, length(p));
-      nearest = wheel; colour = vec3(.009 + .024 * (1. - smoothstep(.0, .017, rim)) + .013 * pad + .06 * max(.0, p.y));
+      nearest = wheel; colour = vec3(.009 + .024 * (1. - smoothstep(.0, .017, rim)) + .013 * pad + .06 * max(.0, p.y)); lit = vec3(0.);
     }
   }
+  colour += lit * shade_(normalize(n));
 }
 /** The nearest upholstery stops the ray. Only the far windows let the street through. */
 vec3 cabin_(vec3 o, vec3 d, float detail, out float through) {
