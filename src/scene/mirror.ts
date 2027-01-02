@@ -208,68 +208,71 @@ vec3 opposite(vec3 hit, vec2 n, vec2 grid, vec4 coat, float high, float blur) {
 vec3 mirrored(vec3 r, float up, float dull) {
   vec3 p = cameraPosition + (vec4(-vViewPosition, 0.) * viewMatrix).xyz;
   float flat_ = max(length(r.xz), .001), slope = r.y / flat_, dist = length(vViewPosition);
-  vec2 d = r.xz / flat_, start = p.xz - uGlassBox.xy;
+  vec2 d = r.xz / flat_, across = vec2(d.y, -d.x), start = p.xz - uGlassBox.xy; float baseY = p.y - uGlassBox.z;
   // From farther away the search is shorter: nobody can make out there what is missing.
   const float most = ${(STEPS * STRIDE).toFixed(2)}, stride = ${STRIDE};
   float reach = most * mix(1., .625, smoothstep(18., 45., dist)), local = uGlassBox.w * (1. - smoothstep(most * .47, most * .8, dist * dull)), best = reach, tree = reach, airy = 2.6, high = 0.;
-  vec2 normal_ = vec2(0.), grid = vec2(0.); vec3 leaf = vec3(0.); ivec3 face = ivec3(-1); float bays = 0.;
+  // The search only notes which wall and which tree it was: every number that a loop carries along, and every small branch in it, costs Direct3D dearly.
+  ivec3 face = ivec3(-1); ivec2 stem = ivec2(0); float scale = 0.;
   if (local > 0.) {
     // Allow a half sector of rounding on both the ray and the wall normal.
     int sector = int(floor(atan(r.z, r.x) * (16. / PI) + .5));
-    float baseY = p.y - uGlassBox.z, rise = slope * stride, low = baseY + min(0., rise);
-    vec2 across = vec2(d.y, -d.x);
+    float rise = slope * stride, low = baseY + min(0., rise);
     for (int i = 0; i < ${STEPS}; i++, low += rise) {
-      if (best <= stride * float(i)) break; // also at the end of the search
-      float t = stride * (.5 + float(i));
-      vec2 at = (start + t * d) / ${STEP}.;
-      if (any(lessThan(at, vec2(0.))) || any(greaterThanEqual(at, vec2(${SIDE}.)))) break;
+      float from = stride * float(i);
+      vec2 at = (start + (from + stride * .5) * d) / ${STEP}.;
+      if (any(bvec3(best <= from, any(lessThan(at, vec2(0.))), any(greaterThanEqual(at, vec2(${SIDE}.)))))) break; // also at the end of the search
       ivec2 cell = ivec2(at);
       ivec4 info = ivec4(texelFetch(uGlassHeads, cell, 0));
-      ivec3 turn = (info.xyz - sector - 8) & 31;
-      ivec3 bands = (info.xyz >> 5) * ivec3(lessThanEqual(turn, ivec3(16)));
+      ivec3 bands = (info.xyz >> 5) * ivec3(lessThanEqual((info.xyz - sector - 8) & 31, ivec3(16)));
       int limit = clamp(int(ceil((low - 128.) * .125)), 1, 6);
-      if (info.w > 0 && (info.w == 255 || float(info.w) * 2. >= low) && (airy > .53 || tree > t - stride)) {
+      if (all(bvec3(info.w > 0, any(bvec2(info.w == 255, float(info.w) * 2. >= low)), any(bvec2(airy > .53, tree > from - stride * .5))))) {
         uvec4 crown = mirrorAt(cell, 3); vec2 delta = vec2(crown.xy) / 128. - 64. - start;
         float along = dot(delta, d), h = float(crown.w >> 6) * .1;
         float radius = float(((crown.w & 63u) << 3) | (crown.z >> 13)) / 16.;
         vec2 q = vec2(dot(delta, across) / max(radius, .3), (baseY + slope * along - float(crown.z & 8191u) / 8.) / h);
         // Of two trees in a line the denser one counts here, or the nearer one if both are dense. The air beside a crown hides nothing.
         vec2 c = (q - vec2(0., .65)) * vec2(1., 2.65);
-        float thin = (abs(q.x) < .075 && q.y < .65 && q.y > -.6 ? .53 : max(dot(c, c), .53)) + .79 * smoothstep(reach * .45, reach, along);
-        if (along > .6 && along < best && (thin < airy || (thin == airy && along < tree))) { leaf = vec3(q, float(crown.x) / 128. - 64. + uGlassBox.x); tree = along; airy = thin; }
+        float trunk = float(all(lessThan(vec3(abs(q.x), q.y, -q.y), vec3(.075, .65, .6))));
+        float thin = max(dot(c, c) * (1. - trunk), .53) + .79 * smoothstep(reach * .45, reach, along);
+        if (all(bvec3(along > .6, along < best, any(bvec2(thin < airy, all(bvec2(thin == airy, along < tree))))))) { stem = cell; tree = along; airy = thin; }
       }
-      if (all(lessThan(bands, ivec3(limit)))) continue;
-      for (int j = 0; j < 3; j++) {
-        if (bands[j] < limit) continue;
-        vec4 line = (vec4(mirrorAt(cell, j)) - 32768.) * (bands[j] == 7 ? 1. / 8. : 1. / 128.) + 192.;
-        vec2 n = vec2(line.w - line.y, line.x - line.z), delta = line.xy - start;
-        // Test both intervals before dividing. The determinant is negative on the front.
-        float det = dot(d, n), tWall = dot(delta, n), along = dot(delta, across);
-        if (det >= -.001 || tWall > 1.2 * det || tWall <= best * det || along > 0. || along < det) continue;
-        vec4 floors = vec4(mirrorAt(cell, j + 4));
-        vec2 meet = vec2(tWall, along) / det; float y = baseY + slope * meet.x;
-        if (y > floors.y / 64. || y < floors.w / 64. - .6) continue;
-        best = meet.x; face = ivec3(cell, j); normal_ = n; high = y - floors.w / 64.;
-        bays = floor(floors.z / 256.);
-        grid = vec2(meet.y, (y * 64. - floors.x) * mod(floors.z, 256.) / max(1., floors.y - floors.x));
+      if (any(greaterThanEqual(bands, ivec3(limit)))) for (int j = 0; j < 3; j++) {
+        if (bands.x >= limit) {
+          float unit = bands.x == 7 ? 1. / 8. : 1. / 128.; vec4 line = (vec4(mirrorAt(cell, j)) - 32768.) * unit + 192.;
+          vec2 n = vec2(line.w - line.y, line.x - line.z), delta = line.xy - start;
+          // Test both intervals before dividing. The determinant is negative on the front.
+          float det = dot(d, n), tWall = dot(delta, n), along = dot(delta, across);
+          if (all(bvec2(all(lessThan(vec2(det, best * det), vec2(-.001, tWall))), all(lessThanEqual(vec3(tWall, along, det), vec3(1.2 * det, 0., along)))))) {
+            vec4 floors = vec4(mirrorAt(cell, j + 4));
+            float meet = tWall / det, y = baseY + slope * meet;
+            if (all(lessThanEqual(vec2(y, floors.w / 64. - .6), vec2(floors.y / 64., y)))) { best = meet; face = ivec3(cell, j); scale = unit; }
+          }
+        }
+        bands = bands.yzx;
       }
     }
   }
   float covered = 1. - smoothstep(reach * .76, reach, best);
   vec3 colour = vec3(0.), distant = vec3(0.);
-  if (covered < 1. || local < 1.) {
+  if (min(covered, local) < 1.) {
     vec3 sky = openSky(r), road = uLow * .105, haze = mix(road, uLow * .42, smoothstep(-.14, .02, slope));
     colour = mix(haze, sky, smoothstep(-.01, .09, slope + smoothstep(8., 45., up) * .06));
     if (local < 1.) distant = broad(p, r, slope, dist, sky);
   }
   if (face.z >= 0) {
+    vec4 line = (vec4(mirrorAt(face.xy, face.z)) - 32768.) * scale + 192., floors = vec4(mirrorAt(face.xy, face.z + 4));
+    vec2 normal_ = vec2(line.w - line.y, line.x - line.z); float y = baseY + slope * best; high = y - floors.w / 64.;
+    vec2 grid = vec2(dot(line.xy - start, across) / dot(d, normal_), (y * 64. - floors.x) * mod(floors.z, 256.) / max(1., floors.y - floors.x));
     vec3 hit = p + r * (best / flat_);
     uvec4 paint = mirrorAt(face.xy, face.z + 7);
-    vec4 coat = vec4(float(paint.x + ((paint.y & 255u) << 16)), float((paint.y >> 8) & 31u), uintBitsToFloat(paint.z | (paint.w << 16)), bays + float(paint.y >> 13) * 256.);
+    vec4 coat = vec4(float(paint.x + ((paint.y & 255u) << 16)), float((paint.y >> 8) & 31u), uintBitsToFloat(paint.z | (paint.w << 16)), floor(floors.z / 256.) + float(paint.y >> 13) * 256.);
     vec3 house = opposite(hit, normalize(normal_), grid, coat, high, .025 + .00065 * (dist + best));
     colour = mix(colour, house, covered);
   }
   if (tree < best) {
+    uvec4 crown = mirrorAt(stem, 3); vec2 delta = vec2(crown.xy) / 128. - 64. - start;
+    vec3 leaf = vec3(dot(delta, across) / max(float(((crown.w & 63u) << 3) | (crown.z >> 13)) / 16., .3), (baseY + slope * tree - float(crown.z & 8191u) / 8.) / (float(crown.w >> 6) * .1), float(crown.x) / 128. - 64. + uGlassBox.x);
     vec2 q = (leaf.xy - vec2(0., .65)) * vec2(1., 2.65);
     float tufts = vnoise(q * 4. + leaf.z) * .6 + vnoise(q * 17. + leaf.z) * .4;
     float shade = 1. - smoothstep(.53, 1.32, dot(q, q) + .85 * (tufts - .5));
