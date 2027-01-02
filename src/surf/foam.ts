@@ -51,7 +51,7 @@ type Common = ReturnType<typeof common>;
 const measure = (r: THREE.WebGLRenderer, c: THREE.Camera, to: { value: number }) => { to.value = 2 / (c.projectionMatrix.elements[5] * Math.max(r.getCurrentViewport(view).w, 1)); }, view = new THREE.Vector4();
 /** The light on white water. It is the same all over each of these small pictures, so it is worked out at their corners: nothing of the map reaches out here, only the sky and the sun. */
 const LIGHT = /* glsl */ `
-  uniform vec4 uLxAll[25], uSince, uHim; uniform vec3 uShelter; uniform float uNear, uOne, uReach; flat varying vec3 vSky, vBeam, vSun;
+  uniform vec4 uLxAll[${lit.all.length / 4}], uSince, uHim; uniform vec3 uShelter; uniform float uNear, uOne, uReach; flat varying vec3 vSky, vBeam, vSun;
   void light_(float lit) {
     vec3 s = mix(uLxAll[${LIT.top}].rgb, uLxAll[${LIT.low}].rgb, .6) * uLxAll[${LIT.flat}].rgb * uLxAll[${LIT.apart}].rgb, in_ = mix(uShelter, vec3(1.), max(uNear, .3)); // with the eye in the tube all of this is in there
     vec3 p = uLxAll[${LIT.power}].rgb * ${(1 / Math.PI).toFixed(5)}; // the sun goes from drop to drop, and comes out of the white water all around: nothing white is ever black

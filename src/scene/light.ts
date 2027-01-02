@@ -9,7 +9,7 @@ import { phone as little } from '../machine';
 // or a glow. No sky reaches it, only sun through its doors. FLAT, together with LEAF: a picture of leaves. SHEET: flat, but it stands for something solid, like far mountains; light goes by its drawn normal alone.
 
 /** So many numbers in fours that all materials share. */
-const N = 25;
+const N = 27;
 const all = new Float32Array(N * 4);
 /** Names for them. at[k] is where each four begins. */
 export const LIT = {
@@ -29,10 +29,22 @@ export const LIT = {
   /** Colour of street lamps where they are not orange. w: whether lamps stand on bridges around here. */ hue: 22,
   /** Light of the sky on water and far mountains, as a multiple of that in town. */ apart: 23,
   /** The same for whatever faces up. w: how high the bridge is that the rider is on, 1e5 if there is none. */ flat: 24,
+  /** Where long shadows are looked up, in the square around the rider and then in the larger one. A place times z less xy is where it lies in the square, from its middle; w: what has to be added to the height found there. Worked out by lit from the numbers above. */ long: 25,
 };
 export const lit = {
   all,
-  set(k: number, x: number, y: number, z: number, w = all[k * 4 + 3]) { all[k * 4] = x; all[k * 4 + 1] = y; all[k * 4 + 2] = z; all[k * 4 + 3] = w; },
+  set(k: number, x: number, y: number, z: number, w = all[k * 4 + 3]) { all[k * 4] = x; all[k * 4 + 1] = y; all[k * 4 + 2] = z; this.count(k, w); },
+  /** Only the fourth number. */
+  count(k: number, w: number) {
+    all[k * 4 + 3] = w; if (k !== LIT.sun && k !== LIT.near && k !== LIT.wide && k !== LIT.base) return;
+    const at = (k: number, i: number) => all[k * 4 + i], flat = Math.max(Math.hypot(at(LIT.sun, 0), at(LIT.sun, 2)), 0.001), rise = at(LIT.sun, 1) / flat;
+    for (const [i, from] of [LIT.near, LIT.wide].entries()) {
+      // Looked up a step and a half towards the sun, or every wall and roof would lie in its own shadow.
+      const one = at(from, 2), step = 1.5 * (i ? 1 / (one * at(LIT.base, 1) + 1e-9) : at(LIT.base, 2)), known = at(from, 3) > 0.5;
+      const middle = (a: number) => (known ? (at(from, a) - (at(LIT.sun, a * 2) / flat) * step) * one + 0.5 : 1);
+      all.set([middle(0), middle(1), known ? one : 0, at(LIT.base, i * 3) - step * rise], (LIT.long + i) * 4);
+    }
+  },
 };
 /** How deep the shadow maps reach along the light, in metres, and how much of that lies towards the sun: a tower of 250 m throws a long shadow when the sun is low. */
 export const DEEP = 1700, TOWARDS = 1200;
@@ -62,39 +74,39 @@ export const kept = {
 const read = (t: THREE.Texture) => { (t as { isTexture: boolean }).isTexture = false; return { value: t }; };
 
 const glsl = (v: number) => v.toFixed(9);
+/** Rows of the map of night lights. */
+const ROWS = POINTS * 2 + BEAMS;
 const LIGHTS = /* glsl */ `
 uniform vec4 uLxAll[${N}]; uniform sampler2D uLxOpen, uLxBack, uLxWay, uLxLong, uLxOver, uLxLamps; uniform mat4 projectionMatrix;
 /** Another number for each point of the picture, and for each picture while it is smoothed over time. */
 float lxGrain() { return fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))) + dot(projectionMatrix[2].xy, vec2(7919., 6101.))); }
-/** The highest point at a place that still lies in the shadow of something. Read a step and a half towards the sun, or every wall and roof would lie in its own shadow. */
+/** The highest point at a place that still lies in the shadow of something. */
 float lxShaded(vec2 p) {
-  vec3 to = uLxAll[${LIT.sun}].xyz; float flat_ = max(length(to.xz), .001), rise = to.y / flat_; to /= flat_;
-  float a = uLxAll[${LIT.base}].z * 1.5, b = 1.5 / (uLxAll[${LIT.wide}].z * uLxAll[${LIT.base}].y + 1e-9); vec2 u = (p + to.xz * a - uLxAll[${LIT.near}].xy) * uLxAll[${LIT.near}].z, v = (p + to.xz * b - uLxAll[${LIT.wide}].xy) * uLxAll[${LIT.wide}].z;
-  if (uLxAll[${LIT.near}].w > .5 && all(greaterThan(u, vec2(.01))) && all(lessThan(u, vec2(.99)))) return uLxAll[${LIT.base}].x + texture2D(uLxLong, vec2(u.x * .5, u.y)).r - a * rise;
-  if (uLxAll[${LIT.wide}].w > .5 && all(greaterThan(v, vec2(.01))) && all(lessThan(v, vec2(.99)))) return uLxAll[${LIT.base}].w + texture2D(uLxLong, vec2(.5 + v.x * .5, v.y)).r - b * rise;
-  return -1e4;
+  vec4 at = uLxAll[${LIT.long}]; vec2 u = p * at.z - at.xy; bool near_ = max(abs(u.x), abs(u.y)) < .49; if (!near_) { at = uLxAll[${LIT.long + 1}]; u = p * at.z - at.xy; }
+  return max(abs(u.x), abs(u.y)) < .49 ? at.w + textureLod(uLxLong, vec2(u.x * .5 + (near_ ? .25 : .75), u.y + .5), 0.).r : -1e4;
 }
 /** Light from all around that falls on a point p with the direction n, and what can be seen from there: open is the sky, back the light thrown back by what hides it, way where most of that comes from. */
 struct LxAround { vec4 open; vec3 back; vec3 way; };
 LxAround lxAround(vec3 p, vec3 flat_) {
-  vec4 q = uLxAll[${LIT.near}], b = uLxAll[${LIT.base}]; vec3 sky = uLxAll[${LIT.low}].rgb, ground = uLxAll[${LIT.ground}].rgb; LxAround o;
+  vec4 q = uLxAll[${LIT.near}]; vec3 ground = uLxAll[${LIT.ground}].rgb; float high = p.y - uLxAll[${LIT.base}].x; LxAround o;
   // Where nothing is known: more sky the higher up.
-  float free = mix(.72, 1., smoothstep(0., 60., p.y - b.x)); o.open = vec4(0., .5 * free, 0., free); o.back = ground * (1. + .5 * (1. - free)); o.way = vec3(0., -.42, 0.);
+  float free = mix(.72, 1., smoothstep(0., 60., high)); o.open = vec4(0., .5 * free, 0., free); o.back = ground * (1. + .5 * (1. - free)); o.way = vec3(0., -.42, 0.);
   // Read a little in front of a wall, not in it.
-  vec2 u = (p.xz + flat_.xz * b.z * .9 - q.xy) * q.z, rim = min(u, 1. - u); float in_ = q.w * smoothstep(.0, .05, min(rim.x, rim.y));
+  vec2 u = (p.xz + flat_.xz * ${glsl(APART * 0.9)} - q.xy) * q.z, rim = min(u, 1. - u); float in_ = q.w * smoothstep(.0, .05, min(rim.x, rim.y));
   if (in_ > .001) {
-    vec2 c = clamp(u, vec2(.75 / b.y), vec2(1. - .75 / b.y)) * .5; float high = p.y - b.x - texture2D(uLxWay, c).a, l = high < ${glsl(LEVELS[1])} ? (high - ${glsl(LEVELS[0])}) / ${glsl(LEVELS[1] - LEVELS[0])} : high < ${glsl(LEVELS[2])} ? 1. + (high - ${glsl(LEVELS[1])}) / ${glsl(LEVELS[2] - LEVELS[1])} : 2. + (high - ${glsl(LEVELS[2])}) / ${glsl(LEVELS[3] - LEVELS[2])};
+    vec2 c = clamp(u * .5, ${glsl(0.375 / POINTS)}, ${glsl(0.5 - 0.375 / POINTS)}); high -= textureLod(uLxWay, c, 0.).a; float l = dot(clamp((high - vec3(${LEVELS.slice(0, 3).map(glsl)})) * vec3(${LEVELS.slice(1).map((v, i) => glsl(1 / (v - LEVELS[i])))}), 0., 1.), vec3(1.));
     // A roof takes its light from the level above it: the one below is inside the house.
-    l = clamp(l, 0., 3.); if (flat_.y > .6 && high > 2.5) l = ceil(l);
-    float i = min(floor(l), 2.), f = l - i; vec2 A = c + vec2(mod(i, 2.), floor(i * .5)) * .5, B = c + vec2(mod(i + 1., 2.), floor((i + 1.) * .5)) * .5;
-    vec4 open = mix(texture2D(uLxOpen, A), texture2D(uLxOpen, B), f); float above = smoothstep(50., 160., high); vec4 back = mix(mix(texture2D(uLxBack, A), texture2D(uLxBack, B), f), vec4(ground, 1.), above * vec4(.6, .6, .6, 1.));
+    if (flat_.y > .6 && high > 2.5) l = ceil(l);
+    float i = min(floor(l), 2.), f = l - i, j = fract(i * .5); vec2 A = c + vec2(j, i * .5 - j), B = c + vec2(.5 - j, floor(i * .5 + .5) * .5);
+    // None of these pictures has smaller copies. Asked for the full one by name, they can be read in any branch without all of them being read each time.
+    vec4 open = mix(textureLod(uLxOpen, A, 0.), textureLod(uLxOpen, B, 0.), f), back = mix(textureLod(uLxBack, A, 0.), textureLod(uLxBack, B, 0.), f); float above = smoothstep(50., 160., high); back = mix(back, vec4(ground, 1.), above * vec4(.6, .6, .6, 1.));
     // back.a: how much of that light trees let through. To the leaves of a crown more of it comes than to the ground under it.
     #ifdef LEAF
       open *= mix(1., back.a, .2);
     #else
       open *= back.a;
     #endif
-    open = mix(open, vec4(0., .5, 0., 1.), above); o.open = mix(o.open, open, in_); o.back = mix(o.back, back.rgb, in_); o.way = mix(o.way, mix(texture2D(uLxWay, A).xyz, texture2D(uLxWay, B).xyz, f), in_);
+    open = mix(open, vec4(0., .5, 0., 1.), above); o.open = mix(o.open, open, in_); o.back = mix(o.back, back.rgb, in_); o.way = mix(o.way, mix(textureLod(uLxWay, A, 0.).xyz, textureLod(uLxWay, B, 0.).xyz, f), in_);
   }
   return o;
 }
@@ -116,17 +128,17 @@ vec3 lxLampOn(vec3 colour, vec4 way, vec3 n) { vec3 to = way.xyz / max(way.w, 1e
   #endif
 }
 vec3 lxLamps(vec3 p, vec3 flat_, vec3 n) {
-  vec3 sum = vec3(0.); vec4 q = uLxAll[${LIT.near}], b = uLxAll[${LIT.base}], m = uLxAll[${LIT.beams}]; float on = uLxAll[${LIT.lamps}].w * q.w; if (on <= 0.) return sum;
-  vec2 u = (p.xz + flat_.xz * b.z * .5 - q.xy) * q.z; if (any(lessThan(u, vec2(.005))) || any(greaterThan(u, vec2(.995)))) return sum;
-  float high = p.y - b.x - texture2D(uLxWay, u * .5).a, f = clamp((high - ${glsl(LAMP_AT[0])}) / ${glsl(LAMP_AT[1] - LAMP_AT[0])}, 0., 1.), rows = ${glsl(POINTS * 2 + BEAMS)}; vec2 c = vec2(u.x * .5, u.y * ${glsl(POINTS)} / rows), r = vec2(.5, 0.), a = vec2(0., ${glsl(POINTS)} / rows);
+  vec3 sum = vec3(0.); vec4 q = uLxAll[${LIT.near}], m = uLxAll[${LIT.beams}]; float on = uLxAll[${LIT.lamps}].w * q.w; if (on <= 0.) return sum;
+  vec2 u = (p.xz + flat_.xz * ${glsl(APART * 0.5)} - q.xy) * q.z, e = abs(u - .5); if (max(e.x, e.y) > .495) return sum;
+  float up = p.y - uLxAll[${LIT.base}].x, high = up - textureLod(uLxWay, u * .5, 0.).a, f = clamp((high - ${glsl(LAMP_AT[0])}) * ${glsl(1 / (LAMP_AT[1] - LAMP_AT[0]))}, 0., 1.); vec2 c = u * vec2(.5, ${glsl(POINTS / ROWS)}), r = vec2(.5, 0.), a = vec2(0., ${glsl(POINTS / ROWS)});
   f *= f; // under a lamp it gets brighter faster and faster on the way up
-  if (high < 18.) sum = lxLampOn(mix(texture2D(uLxLamps, c).rgb, texture2D(uLxLamps, c + r).rgb, f), mix(texture2D(uLxLamps, c + a), texture2D(uLxLamps, c + a + r), f), n) * (1. - smoothstep(7., 18., high));
-  vec2 v = (p.xz - m.xy) * m.z;
+  if (high < 18.) sum = lxLampOn(mix(textureLod(uLxLamps, c, 0.).rgb, textureLod(uLxLamps, c + r, 0.).rgb, f), mix(textureLod(uLxLamps, c + a, 0.), textureLod(uLxLamps, c + a + r, 0.), f), n) * (1. - smoothstep(7., 18., high));
+  vec2 v = (p.xz - m.xy) * m.z, small = vec2(${glsl(BEAMS / (POINTS * 2))}, ${glsl(BEAMS / ROWS)}), to = vec2(${glsl(BEAMS / (POINTS * 2))}, 0.); e = abs(v - .5);
   // Headlights belong to the level the rider is on.
   float own = uLxAll[${LIT.flat}].w, low = own < 9e4 ? abs(p.y - own) : high;
-  if (m.w > 0. && low < 4. && all(greaterThan(v, vec2(.01))) && all(lessThan(v, vec2(.99)))) { vec2 d = vec2(v.x * ${glsl(BEAMS / (POINTS * 2))}, (${glsl(POINTS * 2)} + v.y * ${glsl(BEAMS)}) / rows); sum += lxLampOn(texture2D(uLxLamps, d).rgb, texture2D(uLxLamps, d + vec2(${glsl(BEAMS / (POINTS * 2))}, 0.)), n) * (1. - smoothstep(.8, 2.6, low)); }
+  if (m.w > 0. && low < 4. && max(e.x, e.y) < .49) { vec2 d = vec2(0., ${glsl(POINTS * 2 / ROWS)}) + v * small; sum += lxLampOn(textureLod(uLxLamps, d, 0.).rgb, textureLod(uLxLamps, d + to, 0.), n) * (1. - smoothstep(.8, 2.6, low)); }
   ${ALOFT ? `if (uLxAll[${LIT.hue}].w > 0.) {
-    vec2 d = vec2(.5 + u.x * ${glsl(BEAMS / (POINTS * 2))}, (${glsl(POINTS * 2)} + u.y * ${glsl(BEAMS)}) / rows); vec4 hue = texture2D(uLxLamps, d), way = texture2D(uLxLamps, d + vec2(${glsl(BEAMS / (POINTS * 2))}, 0.)); float over = p.y - b.x - hue.a / max(way.w, 1e-4);
+    vec2 d = vec2(.5, ${glsl(POINTS * 2 / ROWS)}) + u * small; vec4 hue = textureLod(uLxLamps, d, 0.), way = textureLod(uLxLamps, d + to, 0.); float over = up - hue.a / max(way.w, 1e-4);
     sum += lxLampOn(hue.rgb, way, n) * smoothstep(-2.5, -1., over) * (1. - smoothstep(6., 10., over));
   }` : ''}
   // Several lights on one spot add up. The more there is, the less another one adds, so that no road turns white and no coat glows.
@@ -135,50 +147,47 @@ vec3 lxLamps(vec3 p, vec3 flat_, vec3 n) {
 `;
 
 /** The sun behind three shadow maps. Heights along the light are measured towards the sun. */
-// Turn the whole spiral once per pixel. Its first n points fill a disc of radius sqrt(n).
-const disc = Array.from({ length: 9 }, (_, i) => {
-  const a = i * 2.399963, r = Math.sqrt(i + 0.5);
-  return `vec2(${glsl(Math.cos(a) * r)}, ${glsl(Math.sin(a) * r)})`;
-});
 const SHADOWS = /* glsl */ `
 /** How far below the top of whatever shades it the last point asked for lies, in metres along the light. */
 float lxDeep = 0.;
-const vec2 lxDisc[${disc.length}] = vec2[](${disc.join(', ')});
 #if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 2
 uniform sampler2DShadow directionalShadowMap[NUM_DIR_LIGHT_SHADOWS];
-/** Part of the sun that reaches q through one map. slope: how the surface itself rises towards the sun, so that it does not shade itself. r: width of the soft edge in metres. */
-float lxThrough(sampler2DShadow m, vec3 q, vec4 c, vec2 slope, float r, float texel, int n, float turn) {
-  float k = .5 / c.w, s = 0., lift = .012 + texel * (.35 + .8 * (abs(slope.x) + abs(slope.y))); vec2 u = (q.xy - c.xy) * k + .5;
-  float a = turn * 6.283185; vec2 v = vec2(cos(a), sin(a)) * (r * inversesqrt(float(n)));
-  mat2 spin = mat2(v, -v.y, v.x);
-  for (int i = 0; i < ${disc.length}; i++) { if (i >= n) break; vec2 o = spin * lxDisc[i]; s += texture(m, vec3(u + o * k, (c.z - q.z - dot(o, slope) - lift) * ${glsl(1 / DEEP)})); }
-  return s / float(n);
-}
 /** A wide soft edge. u: the place in the map from 0 to 1, side: which of the two maps, t: height of the surface along the light, r: width of the edge as a part of the map. */
 float lxVeil(vec2 u, float side, float t, float r) {
-  float lod = clamp(log2(r * ${glsl(SOFT)} * .9), 0., 4.5); vec3 m = vec3(0.);
-  for (int i = 0; i < 5; i++) { float a = float(i) * 1.5707963; vec2 v = clamp(u + (i < 4 ? vec2(cos(a), sin(a)) * r * .6 : vec2(0.)), .01, .99); m += textureLod(uLxOver, vec2((v.x + side) * .5, v.y), lod).rgb * .2; }
+  float lod = clamp(log2(r * ${glsl(SOFT * 0.9)}), 0., 4.5); vec2 a = clamp(u - r * .6, .01, .99), b = clamp(u + r * .6, .01, .99); u = clamp(u, .01, .99); vec3 x = (vec3(a.x, u.x, b.x) + side) * .5;
+  vec3 m = (textureLod(uLxOver, vec2(x.z, u.y), lod).rgb + textureLod(uLxOver, vec2(x.y, b.y), lod).rgb + textureLod(uLxOver, vec2(x.x, u.y), lod).rgb + textureLod(uLxOver, vec2(x.y, a.y), lod).rgb + textureLod(uLxOver, vec2(x.y, u.y), lod).rgb) * .2;
   if (m.x < .002) return 1.;
   // Whatever covers the spot shades it, if it stands above the surface: by Chebyshev, from its mean height and how much that varies.
-  float mid = m.y / m.x, vary = max(m.z / m.x - mid * mid, 6e-5), d = mid - t / 256.;
-  return d > 0. ? 1. - m.x * (1. - smoothstep(.3, 1., vary / (vary + d * d))) : 1.;
+  float mid = m.y / m.x, vary = max(m.z / m.x - mid * mid, 6e-5), d = max(mid - t / 256., 0.);
+  return 1. - m.x * (1. - smoothstep(.3, 1., vary / (vary + d * d)));
 }
+/** Part of the sun that reaches the point p of a surface with the direction n. */
 float lxShadow(vec3 p, vec3 n) {
   vec3 q = vec3(dot(p, uLxAll[${LIT.right}].xyz), dot(p, uLxAll[${LIT.up}].xyz), dot(p, uLxAll[${LIT.sun}].xyz)), m = vec3(dot(n, uLxAll[${LIT.right}].xyz), dot(n, uLxAll[${LIT.up}].xyz), dot(n, uLxAll[${LIT.sun}].xyz));
   if (m.z < 0.) m = -m; // the back of a leaf
-  vec2 slope = clamp(-m.xy / max(m.z, .1), -7., 7.); float turn = lxGrain(), pick = fract(turn * 7.31) * .06;
-  vec2 a = abs(q.xy - uLxAll[${LIT.maps}].xy) / uLxAll[${LIT.maps}].w, b = abs(q.xy - uLxAll[${LIT.maps + 1}].xy) / uLxAll[${LIT.maps + 1}].w, c = abs(q.xy - uLxAll[${LIT.maps + 2}].xy) / uLxAll[${LIT.maps + 2}].w;
-  bool first = max(a.x, a.y) < .92 + pick;
-  if (first || max(b.x, b.y) < .92 + pick) {
+  // slope: how the surface itself rises towards the sun, so that it does not shade itself.
+  vec2 slope = clamp(-m.xy / max(m.z, .1), -7., 7.), a = abs(q.xy - uLxAll[${LIT.maps}].xy), b = abs(q.xy - uLxAll[${LIT.maps + 1}].xy); float turn = lxGrain(), rim = .92 + fract(turn * 7.31) * .06;
+  bool first = max(a.x, a.y) < rim * uLxAll[${LIT.maps}].w, second = first || max(b.x, b.y) < rim * uLxAll[${LIT.maps + 1}].w;
+  // c: the map that is read, r: width of the soft edge in metres, other: what is known from elsewhere, and how much of it counts.
+  vec4 c = first ? uLxAll[${LIT.maps}] : second ? uLxAll[${LIT.maps + 1}] : uLxAll[${LIT.maps + 2}]; float texel = c.w * ${glsl(2 / SHARP)}, r = .5, other = 1., part; int many = 5;
+  if (second) {
     // How far above does the thing that throws the shadow stand? The farther, the softer its edge.
-    vec4 o = uLxAll[first ? ${LIT.over} : ${LIT.over + 1}]; vec2 w = clamp((q.xy - o.xy) * (.5 / max(o.w, .001)) + .5, .003, .997); float side = first ? 0. : 1.; float texel = first ? ${glsl(2 / SHARP)} * uLxAll[${LIT.maps}].w : ${glsl(2 / SHARP)} * uLxAll[${LIT.maps + 1}].w;
-    float high = o.w > 0. ? textureLod(uLxOver, vec2((w.x + side) * .5, w.y), 0.).a + o.z - q.z : 0., r = clamp(high * uLxAll[${LIT.sun}].w, texel * 1.3, first ? 1.1 : 2.6);
-    lxDeep = max(high, 0.); int many = r < texel * 2.5 ? 5 : 9; float part = r * .5 / max(o.w, .001), wide = o.w > 0. ? smoothstep(${glsl(2.5 / SOFT)}, ${glsl(5 / SOFT)}, part) : 0., v = wide > 0. ? lxVeil(w, side, q.z - o.z, part) : 1.;
-    if (wide >= 1.) return v;
-    return mix(first ? lxThrough(directionalShadowMap[0], q, uLxAll[${LIT.maps}], slope, r, texel, many, turn) : lxThrough(directionalShadowMap[1], q, uLxAll[${LIT.maps + 1}], slope, r, texel, many, turn), v, wide);
+    vec4 o = first ? uLxAll[${LIT.over}] : uLxAll[${LIT.over + 1}]; float side = first ? 0. : 1., known = step(1e-6, o.w), k = .5 / max(o.w, .001); vec2 w = clamp((q.xy - o.xy) * k + .5, .003, .997);
+    float high = (textureLod(uLxOver, vec2((w.x + side) * .5, w.y), 0.).a + o.z - q.z) * known; lxDeep = max(high, 0.);
+    r = clamp(high * uLxAll[${LIT.sun}].w, texel * 1.3, first ? 1.1 : 2.6); if (r >= texel * 2.5) many = 9;
+    part = smoothstep(${glsl(2.5 / SOFT)}, ${glsl(5 / SOFT)}, r * k) * known; if (part > 0.) other = lxVeil(w, side, q.z - o.z, r * k);
+  } else {
+    vec2 d = abs(q.xy - c.xy); float below = lxShaded(p.xz) - p.y; lxDeep = max(below, 0.);
+    other = 1. - smoothstep(-1.2, 1.2, below); part = smoothstep(.88, 1., max(d.x, d.y) / c.w);
   }
-  float far_ = max(c.x, c.y), below = lxShaded(p.xz) - p.y, beyond = (1. - smoothstep(-1.2, 1.2, below)); lxDeep = max(below, 0.); if (far_ > 1.) return beyond;
-  return mix(lxThrough(directionalShadowMap[2], q, uLxAll[${LIT.maps + 2}], slope, .5, uLxAll[${LIT.maps + 2}].w * ${glsl(2 / SHARP)}, 5, turn), beyond, smoothstep(.88, 1., far_));
+  if (part >= 1.) return other;
+  float k = .5 / c.w, s = 0., t = turn * 6.283185, lift = .012 + texel * (.35 + .8 * (abs(slope.x) + abs(slope.y))); vec2 v = vec2(cos(t), sin(t)) * (r * inversesqrt(float(many)));
+  vec3 at = vec3((q.xy - c.xy) * k + .5, (c.z - q.z - lift) * ${glsl(1 / DEEP)});
+  for (int i = 0; i < 9; i++) {
+    if (i >= many) break; vec2 o = v * sqrt(float(i) + .5); vec3 l = at + vec3(o * k, dot(o, slope) * -${glsl(1 / DEEP)}); v = mat2(${glsl(Math.cos(2.399963))}, ${glsl(Math.sin(2.399963))}, -${glsl(Math.sin(2.399963))}, ${glsl(Math.cos(2.399963))}) * v;
+    if (first) s += texture(directionalShadowMap[0], l); else if (second) s += texture(directionalShadowMap[1], l); else s += texture(directionalShadowMap[2], l);
+  }
+  return mix(s / float(many), other, part);
 }
 #else
 float lxShadow(vec3 p, vec3 n) { float below = lxShaded(p.xz) - p.y; lxDeep = max(below, 0.); return (1. - smoothstep(-1.5, 1.5, below)); }
@@ -195,19 +204,7 @@ chunk.shadowmap_pars_fragment = SHADOWS;
   if (sun < 0 || after < sun || rest < after) throw new Error('three has changed its light code');
   // Of the nearest lamps only the gleam: what they throw on things is in the map of night lights already. They are no lights of three's, because all shaders would have to be made anew at nightfall.
   chunk.lights_fragment_begin = `${from.slice(0, sun)}
-#if defined( RE_Direct ) && !defined( INSIDE )
-  if (uLxAll[${LIT.lamps}].w > 0.) {
-    vec3 litSoFar = reflectedLight.directDiffuse;
-    for (int i = 0; i < 5; i++) {
-      vec4 one = uLxAll[${LIT.gleam} + i]; if (one.w == 0.) continue;
-      vec3 to = (viewMatrix * vec4(one.xyz, 1.)).xyz + vViewPosition; float away = length(to), edge = clamp(1. - pow(away / 34., 4.), 0., 1.); if (edge <= 0.) continue;
-      directLight.direction = to / away; directLight.color = (one.w < 0. ? uLxAll[${LIT.hue}].rgb : vec3(1., .584, .254)) * abs(one.w) * edge * edge * pow(away, -1.4); directLight.visible = true;
-      RE_Direct(directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight);
-    }
-    reflectedLight.directDiffuse = litSoFar;
-  }
-#endif
-vec3 litAt = cameraPosition + (vec4(-vViewPosition, 0.) * viewMatrix).xyz, litFlat = cross(dFdx(vViewPosition), dFdy(vViewPosition)); litFlat *= sign(dot(litFlat, vViewPosition)) / max(length(litFlat), 1e-12); litFlat = (vec4(litFlat, 0.) * viewMatrix).xyz;
+vec3 litAt = cameraPosition + (vec4(-vViewPosition, 0.) * viewMatrix).xyz, litFlat = cross(dFdx(vViewPosition), dFdy(vViewPosition)); litFlat *= (dot(litFlat, vViewPosition) < 0. ? -1. : 1.) * inversesqrt(max(dot(litFlat, litFlat), 1e-24)); litFlat = (vec4(litFlat, 0.) * viewMatrix).xyz;
 vec3 litTurn = (vec4(geometryNormal, 0.) * viewMatrix).xyz;
 #ifdef SHEET
   litFlat = litTurn;
@@ -216,23 +213,42 @@ LxAround litAround = lxAround(litAt, litFlat);
 #ifdef INSIDE
   litAround = LxAround(vec4(0.), vec3(0.), vec3(0.));
 #endif
-#if NUM_DIR_LIGHTS > 0 && defined( RE_Direct )
+#ifdef RE_Direct
   {
-    directLight.direction = directionalLights[0].direction; directLight.color = directionalLights[0].color; directLight.visible = true;
+    float sun_ = 0.;
+    #if NUM_DIR_LIGHTS > 0
     #ifdef LEAF
       float facing = 1.;
     #else
-      float facing = smoothstep(-.03, .05, dot(litFlat, uLxAll[${LIT.sun}].xyz)) * step(0., dot(geometryNormal, directLight.direction));
+      float facing = smoothstep(-.03, .05, dot(litFlat, uLxAll[${LIT.sun}].xyz)) * step(0., dot(geometryNormal, directionalLights[0].direction));
     #endif
     #ifdef FLAT
       // The picture of a crown on a card. own_: how far to step towards the sun out of its own shadow, then what part of the sun the crown itself lets through there, how deep inside it that is, and 0 for wood.
-      float sun_ = (receiveShadow ? lxShadow(litAt + uLxAll[${LIT.sun}].xyz * own_.x, litFlat) : 1.) * own_.y; lxDeep += own_.z;
+      sun_ = (receiveShadow ? lxShadow(litAt + uLxAll[${LIT.sun}].xyz * own_.x, litFlat) : 1.) * own_.y; lxDeep += own_.z;
     #else
-      float sun_ = facing > 0. && receiveShadow ? facing * lxShadow(litAt, litFlat) : facing;
+      sun_ = facing > 0. && receiveShadow ? facing * lxShadow(litAt, litFlat) : facing;
     #endif
-    directLight.color *= sun_;
-    if (sun_ > 0.) RE_Direct(directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight);
-    #ifdef LEAF
+    #endif
+    // Of the nearest lamps only the gleam: what they throw on things is in the map of night lights already. They are no lights of three's, because all shaders would have to be made anew at nightfall.
+    // The sun comes last in the same loop, because Direct3D compiles the long RE_Direct anew for each place that calls it, and that is what people wait for at the start.
+    #if defined( INSIDE ) || defined( LAMBERT )
+      const int first_ = 5;
+    #else
+      int first_ = uLxAll[${LIT.lamps}].w > 0. ? 0 : 5;
+    #endif
+    for (int i = first_; i < 6; i++) {
+      vec3 litSoFar = reflectedLight.directDiffuse; float much = sun_; directLight.visible = true;
+      if (i < 5) {
+        vec4 one = uLxAll[${LIT.gleam} + i]; vec3 to = (viewMatrix * vec4(one.xyz, 1.)).xyz + vViewPosition; float away = length(to), edge = clamp(1. - pow(away / 34., 4.), 0., 1.); much = abs(one.w) * edge;
+        directLight.direction = to / away; directLight.color = (one.w < 0. ? uLxAll[${LIT.hue}].rgb : vec3(1., .584, .254)) * much * edge * pow(away, -1.4);
+      }
+      #if NUM_DIR_LIGHTS > 0
+        else { directLight.direction = directionalLights[0].direction; directLight.color = directionalLights[0].color; directLight.color *= sun_; }
+      #endif
+      if (much > 0.) RE_Direct(directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight);
+      if (i < 5) reflectedLight.directDiffuse = litSoFar;
+    }
+    #if defined( LEAF ) && NUM_DIR_LIGHTS > 0
       // The sun shines through leaves, most of all when you look towards it. Inside the crown a little of it comes from leaf to leaf, less with every metre.
       float behind = max(-dot(litFlat, uLxAll[${LIT.sun}].xyz) * sign(dot(litFlat, normalize(cameraPosition - litAt))), 0.), to = max(dot(normalize(litAt - cameraPosition), uLxAll[${LIT.sun}].xyz), 0.);
       float thin = .3 + .7 * abs(vShade);
@@ -267,7 +283,8 @@ LxAround litAround = lxAround(litAt, litFlat);
 #endif
 #if defined( USE_ENVMAP ) && defined( RE_IndirectSpecular )
   { vec3 r = (vec4(reflect(-geometryViewDir, geometryNormal), 0.) * viewMatrix).xyz; float seen = smoothstep(.22, .8, litAround.open.w * .5 + 1.5 * dot(litAround.open.xyz, r) + .12 * (1. - material.roughness));
-    radiance += mix(litAround.back * max(.5 + 1.5 * dot(litAround.way, r), .1), getIBLRadiance(geometryViewDir, geometryNormal, material.roughness), seen); }
+    // getIBLRadiance() of three's, without turning the same direction into the world a second time.
+    radiance += mix(litAround.back * max(.5 + 1.5 * dot(litAround.way, r), .1), textureLod(envMap, envMapRotation * normalize(mix(r, litTurn, pow4(material.roughness))), roughnessToMip(material.roughness)).rgb * envMapIntensity, seen); }
   #ifdef USE_CLEARCOAT
     clearcoatRadiance += getIBLRadiance(geometryViewDir, geometryClearcoatNormal, material.clearcoatRoughness);
   #endif

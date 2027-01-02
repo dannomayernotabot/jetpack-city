@@ -133,9 +133,9 @@ export class Surroundings {
     const next = fresh.shift(), near = LIT.near * 4 + 3;
     if (next) { this.renderer.initTexture(next.heights); this.renderer.initTexture(next.relief); }
     reflectTown(blocks.values(), blocks.size ? this.seen : -1, x, z, ground, lit.all[near]);
-    if (!blocks.size) { if (this.known) { this.known = this.jobs.length = 0; lit.all[near] = lit.all[LIT.wide * 4 + 3] = 0; this.at.set(1e9, 0); } return; }
+    if (!blocks.size) { if (this.known) { this.known = this.jobs.length = 0; lit.count(LIT.near, 0); lit.count(LIT.wide, 0); this.at.set(1e9, 0); } return; }
     // The first time it comes in softly while the camera is still on its way down.
-    if (this.known && lit.all[near] < 1) lit.all[near] = Math.min(1, lit.all[near] + Math.max(dt, 0.004) * 1.5);
+    if (this.known && lit.all[near] < 1) lit.count(LIT.near, Math.min(1, lit.all[near] + Math.max(dt, 0.004) * 1.5));
     this.wait -= dt;
     const relit = this.lightNo !== this.bright;
     if (relit && this.known) this.jobs.length = 0;
@@ -165,7 +165,7 @@ export class Surroundings {
       for (let k = 0; k < 10; k++) { const d = step * 2 ** k * 0.5; u.uWay.value.set((sun.x / flat) * d, (sun.z / flat) * d).divideScalar(size); u.uDrop.value = (d * Math.max(sun.y, 0.02)) / flat; u.tPic.value = this.rough[k % 2].texture; run(this.stretch, this.rough[1 - (k % 2)]); }
     };
     const store = (side: number) => { uniforms(this.keep).tPic.value = this.rough[0].texture; long.viewport.set(side * POINTS, 0, POINTS, POINTS); run(this.keep, long); };
-    if (wide) this.jobs.push(() => heights(this.relief[1], wx, wz, big), () => { shadows(this.relief[1], FAR, big, [0, 0, 0, 0]); store(1); lit.set(LIT.wide, wx, wz, 1 / big, 1); lit.all[LIT.base * 4 + 3] = base; this.wideAt.set(x, z); });
+    if (wide) this.jobs.push(() => heights(this.relief[1], wx, wz, big), () => { shadows(this.relief[1], FAR, big, [0, 0, 0, 0]); store(1); lit.set(LIT.wide, wx, wz, 1 / big, 1); lit.count(LIT.base, base); this.wideAt.set(x, z); });
     this.jobs.push(
       () => heights(this.relief[0], nx, nz, fine),
       () => { const w = lit.all.subarray(LIT.wide * 4, LIT.wide * 4 + 4); shadows(this.relief[0], APART, fine, [(nx - w[0]) * w[2], (nz - w[1]) * w[2], fine * w[2], lit.all[LIT.base * 4 + 3] - base]); },
