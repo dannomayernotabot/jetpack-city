@@ -26,6 +26,14 @@ export interface Bare {
   onRoad: (x: number, z: number) => boolean; /** The bridges, where there are any. */ over: Spans['over'] | null; /** Sets things on land that was built above the ground: a list, and how many numbers each thing has. */ lift?: (list: number[], n: number) => void;
 }
 
+/** Where the trees of a partial survey leave no room for a guessed one, in metres from the corner of the square. */
+export function crownsOf(sheet: Sheet, size: number): Spread {
+  const crowns = new Spread(12), edge = sheet.shapes('edge', size)[0] ?? [], radii = sheet.list('edge.r');
+  for (let i = 0; i < edge.length; i += 2) crowns.add(edge[i], edge[i + 1], Math.max(8, radii[i / 2] / 10));
+  for (const t of treesOf(sheet, size, true)) crowns.add(t.x, t.z, Math.max(8, t.r));
+  return crowns;
+}
+
 /** The same last step whether the survey came with the map or after it. Only the new posts and plants can be culled here. */
 export function grow(sheet: Sheet, { tx, ty, lod, locks, cut, local, aisle, x0, z0, size, seed, region, mask, g, open, fronts, avoid, planted, onRoad, playing, paved, over, lift }: Bare, walk: Surf & { raised?: unknown }, guesses?: { trees: number[]; posts: number[] }) {
   const known = treesOf(sheet, size, !!guesses), trees: number[] = [], forms: number[] = [], posts: number[] = [], yard: number[] = [];

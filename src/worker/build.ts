@@ -48,7 +48,7 @@ import { between, guard } from './roadwork';
 import type { Overture } from './overture';
 import { aged, C, HARD, OPEN_GRASS, OTHER, RESIDENTIAL, soilOf, SQUARE, townAt, WILD } from './soil';
 import { kerryView } from './grove';
-import { type Bare, grow, later } from './late';
+import { type Bare, crownsOf, grow, later } from './late';
 import { placement } from './placement';
 import { coverage, gridFor, habitsNear, serviceDrives, type Survey } from './survey';
 import { canopy, FIELDS, TREES, woodFloor, woodsOf } from './woods';
@@ -651,7 +651,9 @@ async function square(site: Site, tx: number, ty: number, lod: number, first: bo
   const names = new Names(streets), { shops, hangs, doors } = near ? hangSigns(pois, walls, wall, g, lines, x0, z0, trim, region, mask, bustle, under, bookSigns?.signed) : { shops: [], hangs: [], doors: [] };
   if (bookSigns) fillWindows(bookSigns.signed, bookSigns.windows, wall);
   const paths = near ? roadways(lines, true) : null;
-  const props = paths ? furnish(lines, g, mask, names, region, x0, z0, seed, walk, occupied, paths, photo, (x, z, grass) => keptOpen(x, z) || onRoad(x, z) || !!doorways?.(x, z) || (grass && !!paved?.(x, z)), listed) : { trees: [], cars: [], lamps: [], signals: [], things: [], posts: [], corners: [] };
+  // Guessed trees that stand too close to a surveyed one go again in grow(). Their pits must not stay behind.
+  const crowns = partial && known ? crownsOf(known, size) : null;
+  const props = paths ? furnish(lines, g, mask, names, region, x0, z0, seed, walk, occupied, paths, photo, (x, z, grass) => keptOpen(x, z) || onRoad(x, z) || !!doorways?.(x, z) || (grass && !!paved?.(x, z)), listed, crowns) : { trees: [], cars: [], lamps: [], signals: [], things: [], posts: [], corners: [] };
   const shares = custom?.parked;
   for (const { name, lat, lon, reach } of custom?.areas ?? []) {
     const [x, z] = toLocal(origin, lat, lon);
@@ -712,7 +714,7 @@ async function square(site: Site, tx: number, ty: number, lod: number, first: bo
     // The same mask protects the soil under guessed trees.
     if (!listed) for (const [x, z, r] of free) mask.disc(x, z, r + 0.75 / mask.k, HOUSE);
     const from = props.trees.length;
-    if (!listed) plant(g, mask, region, props.trees, x0, z0, seed, photo, paved, use, fences);
+    if (!listed) plant(g, mask, region, props.trees, x0, z0, seed, photo, paved, use, fences, crowns);
     if (!listed) for (let i = from; i < props.trees.length; i += 6) props.posts.push(props.trees[i], props.trees[i + 2], trunkOf(props.trees[i + 4], props.trees[i + 3]), 9);
     undergrowth(props.trees, from, g, mask, region, x0, z0, seed, photo && !listed ? (x, z) => photo.wooded(x, z, 9) > 0.55 : inWood(mask), growsNot, plots);
     if (!listed && !known && measured?.length) kit!.plantLocal(measured, g, mask, props, forms, x0, z0);

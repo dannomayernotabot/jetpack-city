@@ -1047,7 +1047,7 @@ export const trunkOf = (kind: number, size: number) => (kind === TREE.fir || kin
 const word = (s: string) => { let h = 7; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return h; };
 
 /** Everything that stands along the streets. */
-export function furnish(lines: Line[], g: Ground, mask: Mask, names: Names, region: Region, x0: number, z0: number, seed: number, floor: Surf, occupied: Occupied, held: Taken, photo: Photo | null = null, /** Whether there is tar at a point where lawn or a pavement should be. */ tar: (x: number, z: number, lawn: boolean) => boolean = () => false, /** All trees are known, so none is made up here. */ known = false): Props {
+export function furnish(lines: Line[], g: Ground, mask: Mask, names: Names, region: Region, x0: number, z0: number, seed: number, floor: Surf, occupied: Occupied, held: Taken, photo: Photo | null = null, /** Whether there is tar at a point where lawn or a pavement should be. */ tar: (x: number, z: number, lawn: boolean) => boolean = () => false, /** All trees are known, so none is made up here. */ known = false, /** Where a guessed tree will not stay. */ crowns: Spread | null = null): Props {
   const out: Props = { trees: [], cars: [], lamps: [], signals: [], things: [], posts: [], corners: [] };
   // A map line can end at the crossing. Its stop bar belongs to the
   // light on the continuation, across the junction.
@@ -1172,7 +1172,7 @@ export function furnish(lines: Line[], g: Ground, mask: Mask, names: Names, regi
         put(out.trees, q, size, kind, r(14, s) * 6.28);
         post(q, 0.2, 9);
         taken.push(s);
-        if (l.verge) continue;
+        if (l.verge || crowns?.free(q.x, q.z, 0) === false) continue;
         // The square of soil that a street tree grows in.
         const e = Math.min(0.75, l.walk * 0.32), a = { x: q.x - q.dx * e - q.dz * e, z: q.z - q.dz * e + q.dx * e }, b = { x: q.x + q.dx * e - q.dz * e, z: q.z + q.dz * e + q.dx * e };
         for (const [k, rgb, kind, up] of [[1, 0x77746d, PLAIN, 0.012], [0.86, 0x6b5642, DIRT, 0.016]]) {
@@ -1356,7 +1356,7 @@ function space(out: number[], first: number, large: number[]) {
 }
 
 /** Trees where the photo shows them. All of those that can be seen from a street, and as many of the others as can be drawn. */
-function plantSeen(g: Ground, mask: Mask, region: Region, out: number[], x0: number, z0: number, seed: number, photo: Cover, paved: Paved, soil: Surf | null, fence: Spread, large: number[] | null) {
+function plantSeen(g: Ground, mask: Mask, region: Region, out: number[], x0: number, z0: number, seed: number, photo: Cover, paved: Paved, soil: Surf | null, fence: Spread, large: number[] | null, crowns: Spread | null) {
   const step = 5.6, most = 9000, n = Math.floor(g.size / step), close: number[] = [], rest: number[] = [], fir = region.conifer > 0.3, spread = new Spread();
   const road = (x: number, z: number) => [9, 20, 34].some((r) => about(mask, x, z, r, ROAD));
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
@@ -1385,7 +1385,7 @@ function plantSeen(g: Ground, mask: Mask, region: Region, out: number[], x0: num
       if (!spread.free(x, z, own)) continue;
       spread.add(x, z, own);
     }
-    if (pit && soil) g.drape(soil, ROUND.flatMap(([a, b]) => [x + a * 1.15, z + b * 1.15]), 0x5b4937, DIRT, 0.021);
+    if (pit && soil && crowns?.free(x, z, 0) !== false) g.drape(soil, ROUND.flatMap(([a, b]) => [x + a * 1.15, z + b * 1.15]), 0x5b4937, DIRT, 0.021);
     (road(x, z) ? close : rest).push(x, z, size, kind, broad ? 1 : 0);
   }
   const room = Math.max(0, most - close.length / 5), keep = Math.min(1, room / Math.max(1, rest.length / 5)), thin = Math.min(1, most / Math.max(1, close.length / 5));
@@ -1396,14 +1396,14 @@ function plantSeen(g: Ground, mask: Mask, region: Region, out: number[], x0: num
     plantOne(out, region, x + x0, g.height(x, z), z + z0, list[k + 2], list[k + 3], r(6) * 6.28);
   }
 }
-/** Trees everywhere but in the rows along the streets. paved: where nothing grows without a pit; soil: takes the pits. */
-export function plant(g: Ground, mask: Mask, region: Region, out: number[], x0: number, z0: number, seed: number, photo: Cover | null = null, paved: Paved = null, soil: Surf | null = null, fences: number[] = []) {
+/** Trees everywhere but in the rows along the streets. paved: where nothing grows without a pit; soil: takes the pits. crowns: where a guessed tree will not stay. */
+export function plant(g: Ground, mask: Mask, region: Region, out: number[], x0: number, z0: number, seed: number, photo: Cover | null = null, paved: Paved = null, soil: Surf | null = null, fences: number[] = [], crowns: Spread | null = null) {
   // A panel is at most 2.4 m long. Five points keep the trunk half a metre away.
   const fence = new Spread();
   for (let i = 0; i < fences.length; i += 4) for (let t = 0; t <= 1; t += 0.25) fence.add(fences[i] * (1 - t) + fences[i + 2] * t, fences[i + 1] * (1 - t) + fences[i + 3] * t, 0);
   const first = out.length, large: number[] | null = region.tropic && region.dry <= 0.6 ? [] : null;
   beachPalms(g, mask, region, out, x0, z0, seed, paved, fence);
-  if (photo) plantSeen(g, mask, region, out, x0, z0, seed, photo, paved, soil, fence, large);
+  if (photo) plantSeen(g, mask, region, out, x0, z0, seed, photo, paved, soil, fence, large, crowns);
   else plantLand(g, mask, region, out, x0, z0, seed, fence, large);
   if (large) space(out, first, large);
 }
