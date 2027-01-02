@@ -97,7 +97,7 @@ LxAround lxAround(vec3 p, vec3 flat_) {
     vec2 c = clamp(u * .5, ${glsl(0.375 / POINTS)}, ${glsl(0.5 - 0.375 / POINTS)}); high -= textureLod(uLxWay, c, 0.).a; float l = dot(clamp((high - vec3(${LEVELS.slice(0, 3).map(glsl)})) * vec3(${LEVELS.slice(1).map((v, i) => glsl(1 / (v - LEVELS[i])))}), 0., 1.), vec3(1.));
     // A roof takes its light from the level above it: the one below is inside the house.
     if (flat_.y > .6 && high > 2.5) l = ceil(l);
-    float i = min(floor(l), 2.), f = l - i, j = fract(i * .5); vec2 A = c + vec2(j, i * .5 - j), B = c + vec2(.5 - j, floor(i * .5 + .5) * .5);
+    float i = min(floor(l), 2.), f = l - i, j = fract(i * .5); vec2 A = c + vec2(j, (i * .5 - j) * .5), B = c + vec2(.5 - j, floor(i * .5 + .5) * .5);
     // None of these pictures has smaller copies. Asked for the full one by name, they can be read in any branch without all of them being read each time.
     vec4 open = mix(textureLod(uLxOpen, A, 0.), textureLod(uLxOpen, B, 0.), f), back = mix(textureLod(uLxBack, A, 0.), textureLod(uLxBack, B, 0.), f); float above = smoothstep(50., 160., high); back = mix(back, vec4(ground, 1.), above * vec4(.6, .6, .6, 1.));
     // back.a: how much of that light trees let through. To the leaves of a crown more of it comes than to the ground under it.
