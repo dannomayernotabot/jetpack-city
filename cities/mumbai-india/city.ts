@@ -12,7 +12,7 @@ export default {
     { name: 'Rajabai Clock Tower', kind: 'Tower', lat: 18.92975, lon: 72.82925, look: 95, exact: true, up: 20 },
     { name: 'Chhatrapati Shivaji Maharaj Vastu Sangrahalaya', kind: 'Museum', lat: 18.92639, lon: 72.832164, look: 44, exact: true, up: 9 },
     { name: 'Gateway of India', kind: 'Monument', lat: 18.922431, lon: 72.834235, look: 147, exact: true, up: 9 },
-    { name: 'Taj Mahal Palace', kind: 'Landmark', lat: 18.92225, lon: 72.83415, look: 240, exact: true, up: 16 },
+    { name: 'Taj Mahal Palace', kind: 'Landmark', lat: 18.92235, lon: 72.8343, look: 240, exact: true, up: 19 },
     { name: 'Asiatic Society Town Hall', kind: 'Library', lat: 18.931842, lon: 72.835640, look: 90, exact: true, up: 12 },
     { name: 'Marine Drive', kind: 'Water', lat: 18.9405, lon: 72.8237, look: 350, exact: true, up: 2 },
     { name: 'Mahalaxmi Dhobi Ghat', kind: 'Neighborhood', lat: 18.982204, lon: 72.824969, look: 12, exact: true, up: -14, lift: 10 },

@@ -462,7 +462,7 @@ function taj() {
     const seen = i === 0 || i === 1 || i === 7, n = Math.round(l / (seen ? 4.8 : 7.4));
     s.row(l, 0.6, n, 3, 4.6, { ...o, sill: false, deep: 0.4 }); s.stone.box(white, 0, 5.7, -0.25, l, 0.5, 0.5);
     for (const [y, h] of [[6.8, 3.6], [11.4, 3.3], [15.8, 3.3], [20.2, 3.2], [24.4, 3]]) { s.row(l, y, n, 1.7, h, { ...o, bars: seen && y < 16, sill: seen, thin: true }); s.stone.box(white, 0, y + h * 1.05, -0.12, l, 0.26, 0.24); }
-    s.stone.box(white, 0, 28.2, -0.5, l + 0.6, 0.5, 1); for (let k = 0; k < n * 2; k++) s.dark.box(0x3a4046, ((k + 0.5) / n / 2 - 0.5) * l, 28.9, -0.04, 1.1, 0.8, 0.05); s.rail(l, 30, white, 1.2);
+    s.stone.box(white, 0, 28.2, -0.5, l + 0.6, 0.5, 1); for (let k = 0; k < n * 2 && (i < 3 || i > 5); k++) s.dark.box(0x3a4046, ((k + 0.5) / n / 2 - 0.5) * l, 28.9, -0.04, 1.1, 0.8, 0.05); if (i > 2 && i < 6) s.stone.box(white, 0, 30, -0.2, l, 1.2, 0.2); else s.rail(l, 30, white, 1.2); // The court has a plain parapet.
     // Stacks of balconies, each with a small red roof.
     if (seen) for (const u of i === 0 ? [-45, -38, -31, -24, 24, 31, 38, 45] : [-17, -9, 12, 20]) for (const y of [11.2, 15.6, 20]) { s.stone.box(white, u, y - 0.5, -1, 3.4, 0.4, 2); s.stone.box(white, u, y - 0.1, -1.9, 3.4, 1, 0.16); for (const e of [-1.6, 0, 1.6]) s.stone.box(white, u + e, y, -1.8, 0.2, 3.1, 0.2); s.dark.box(0x40464a, u, y + 0.9, -0.9, 3, 2.1, 0.1); s.roof.put(GABLE, tile, u, y + 3, -2.2, 4, 1, 2.2); }
   }); s.face(0, 0);
@@ -473,7 +473,7 @@ function taj() {
   for (const [x, z, q, top] of [[-35, -36.6, 5.4, 36], [77, -37.4, 4.4, 33], [-35, 26.6, 3.8, 32.6], [77, 37.4, 3.8, 32.6]]) {
     const c16 = ngon(q, 14, 0, x, z); g.push(prism(c16, -2, top, wall)); for (const y of [5.8, 10.6, 15, 19.4, 23.6, 28, top - 0.6]) g.push(prism(ngon(q + 0.4, 14, 0, x, z), y, y + 0.5, white)); g.push(prism(ngon(q + 1.3, 14, 0, x, z), 14.2, 15.4, white));
     s.round(c16, () => { for (const y of [0.8, 6.8, 11.4, 16, 20.2, 24.4, top - 5.6]) s.arch(0, y, 1.35, 3.6, { ...o, sill: false, thin: true }); }); s.face(0, 0);
-    s.dome(x, z, q * 0.93, top, q * 1.55, red, { n: 22, finial: 0.1, line: BULB, into: s.roof }); for (let i = 1; i < 6; i++) { const t = i / 7, w = q * 0.93 * (i < 2 ? 1.1 : i < 4 ? 1.13 - (i - 2) * 0.03 : 1.02 - (i - 4) * 0.14); g.push(dye(new THREE.TorusGeometry(w, 0.07, 4, 22).rotateX(Math.PI / 2).translate(x, top + t * q * 1.45, z), 0x7a3a33)); }
+    s.dome(x, z, q * 0.93, top, q * 1.55, red, { n: 18, finial: 0.1, line: BULB, into: s.roof }); for (let i = 1; i < 6; i++) { const t = i / 7, w = q * 0.93 * (i < 2 ? 1.1 : i < 4 ? 1.13 - (i - 2) * 0.03 : 1.02 - (i - 4) * 0.14); g.push(dye(new THREE.TorusGeometry(w, 0.07, 3, 16).rotateX(Math.PI / 2).translate(x, top + t * q * 1.45, z), 0x7a3a33)); }
     g.push(prism(ngon(q * 0.5, 10, 0, x, z), top + q * 1.42, top + q * 1.55, white), dye(rod(q * 0.16, 0.05, q * 1.35, x, top + q * 1.5, z, 8), white), dye(new THREE.SphereGeometry(q * 0.14, 8, 6).translate(x, top + q * 2, z), white));
   }
   // The great dome on its octagon, with four small domes around it.
