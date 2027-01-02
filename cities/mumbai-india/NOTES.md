@@ -44,9 +44,10 @@ Round 1 failed before the models existed. Rounds 2 to 5 looked at the start and 
 - Round 4, no obvious flaws. Streets: the eight above, Kalbadevi Road 18.949032, 72.828888, 356, Pavwala Path 18.960762, 72.819125, 8, Sai Baba Road at Kala Ghoda 18.928016, 72.832514, 350, and Bhau Daji Road at Matunga 19.027436, 72.855238, 350. The first street pins stood in yards and against walls, so the streets were taken again from the carriageway.
 - Round 5, nothing changed in between, no obvious flaws. Streets: the eight above, Indian Merchants Chamber Road at Churchgate 18.933368, 72.827255, 12, BG Kher Marg at Malabar Hill 18.955340, 72.804860, 40, N M Joshi Marg at Byculla 18.976115, 72.832221, 359, and Lady Jamshedji Road at Mahim 19.040245, 72.841373, 335.
 - Round 6, sights only, after the models were made quicker to build. Same shapes, no obvious flaws.
-- Cold start misses the 5 second limit on the one laptop used, a Core i5-13420H with other programs open. Medians of three: 7.9 s at the start, 7.8 s in Dadar away from every model, 6.0 s in Seattle. So the models are not the cause. Why Mumbai takes longer than Seattle was not found.
+- Cold start missed the 5 second limit at first, on the builder's laptop (7.9 s) and on the maintainer's (5.95 s). The ride followed the map along the whole Atal Setu, 22 km across the harbour, one tile after another, before the first street appeared. It now asks for the tiles ahead of time.
 - Street, junction and district names on screen were read at 20 places. They are real names in the right districts. Three places showed only the district. They were not compared with a second source.
-- Blind sheet: looked at only by the builder, who knew the answers, so it is not a real blind test. The Sea Link and Marine Drive are the weakest pictures.
+- Blind test, 1 January 2027: a fresh agent got only the sixteen numbered pictures, under a neutral file name. It named Mumbai, almost certain, and all sixteen views. Mount Mary (85%), Marine Drive (85%) and Flora Fountain (88%) were the least sure.
+- Review before the merge, by fresh agents with photos and map records: the High Court floated above the lower ground at its corners, and a turret stood alone. Both mended. So were the stair railings, doors and lettering of the Town Hall, the crown of the Taj tower, the timber gables of Crawford Market, the caps of the Gateway, the spires of Mount Mary, the railing of the terminus and a house on the square at Flora Fountain. Four pins were moved or turned for a clearer view.
 
 ## What is missing
 
@@ -66,4 +67,5 @@ Round 1 failed before the models existed. Rounds 2 to 5 looked at the start and 
 
 ## Reviewed views
 
+- Mahalaxmi Dhobi Ghat: the pin stands at the first wash pens, so the far rows run out of the picture
 - Bandra–Worli Sea Link: the nearest public shore is about 740 m from the pylons, as in the photos taken from Bandra Fort, so they are small in the picture
