@@ -377,10 +377,7 @@ class Pond {
     for (const t of THREE.ShapeUtils.triangulateShape(ring.map(([x, , z]) => new THREE.Vector2(x, z)), [])) { const q = t.map((i): Corner => [ring[i][0], 0, ring[i][2], this.water]), up = (q[1][2] - q[0][2]) * (q[2][0] - q[0][0]) - (q[1][0] - q[0][0]) * (q[2][2] - q[0][2]) > 0; pile.face(0, ...(up ? q : [q[0], q[2], q[1]])); pos.push(0); }
     const g = pile.geometry(), n = g.attributes.position.count, colour = new THREE.BufferAttribute(new Float32Array(n * 4), 4); for (let i = 0; i < n; i++) colour.setXYZW(i, ...tint, 0.2);
     g.setAttribute('tint', colour); g.setAttribute('grid', new THREE.BufferAttribute(new Float32Array(n * 2).fill(99), 2));
-    // The same program as in the lock at Ballard, which also draws where there is no haze.
-    const m = waterMaterial(), compile = m.onBeforeCompile; m.customProgramCacheKey = () => 'lock water';
-    m.onBeforeCompile = (s, r) => { compile.call(m, s, r); s.fragmentShader = '#ifndef USE_FOG\nconst vec3 fogColor = vec3(.34, .43, .51);\n#endif\n' + s.fragmentShader; };
-    const o = new THREE.Mesh(g, m); o.receiveShadow = true; o.name = 'water'; w.more.push(o);
+    const o = new THREE.Mesh(g, waterMaterial()); o.receiveShadow = true; o.name = 'water'; w.more.push(o);
   }
   /** A close row of low stones where the lawn ends at the water: worn ones, or, where cut says so, longer ones with a flat top. */
   hem(w: Works, s: number, seed: number, stones: number[], cut: (x: number, z: number) => boolean) {

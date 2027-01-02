@@ -4,14 +4,6 @@ import type { P2 } from '../kit';
 import type { Now } from '.';
 import { BASINS, DAM, LAKE, LARGE, SALT, SMALL, SQUARE, type Lock, type Pair } from './plan';
 
-/** The water of the map, for sheets of our own. It is also drawn in passes without haze. */
-export function still() {
-  const m = waterMaterial(), compile = m.onBeforeCompile;
-  m.customProgramCacheKey = () => 'lock water';
-  m.onBeforeCompile = (s, r) => { compile.call(m, s, r); s.fragmentShader = '#ifndef USE_FOG\nconst vec3 fogColor = vec3(.34, .43, .51);\n#endif\n' + s.fragmentShader; };
-  return m;
-}
-
 function surface(points: P2[], material: THREE.Material, name: string) {
   const g = new THREE.BufferGeometry(), n = points.length;
   const tint = new THREE.BufferAttribute(new Float32Array(n * 4), 4);
@@ -29,7 +21,7 @@ function surface(points: P2[], material: THREE.Material, name: string) {
 // Both sheets end on the same line down the middle of the mitre. Beyond each pivot they run into the concrete.
 const seam = (p: Pair): P2[] => [[p.a[0], p.a[1] - 1], p.a, p.tip, p.b, [p.b[0], p.b[1] + 1]];
 export function water(root: THREE.Group) {
-  const material = still();
+  const material = waterMaterial();
   const pool = (l: Lock) => surface([...seam(l.west), ...seam(l.east).reverse()], material, l.name);
   const large = pool(LARGE), small = pool(SMALL), [shore, edge] = BASINS[1].slice(20);
   const lake = surface([...seam(LARGE.east), ...seam(SMALL.east), [DAM.sill, SMALL.east.b[1] + 1], [DAM.sill, DAM.v1],
