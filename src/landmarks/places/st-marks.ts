@@ -399,10 +399,7 @@ function pond() {
   const g = new THREE.PlaneGeometry(10.8, 17.1, 6, 9).rotateX(-pi / 2).translate(X(mid[0]), .335, Z(mid[1])), n = g.attributes.position.count, tint = new Float32Array(n * 4);
   for (let i = 0; i < n; i++) tint.set([.17, .22, .22, .25], i * 4);
   g.setAttribute('tint', new THREE.BufferAttribute(tint, 4)); g.setAttribute('grid', new THREE.BufferAttribute(new Float32Array(n * 2).fill(99), 2));
-  const m = waterMaterial(), compile = m.onBeforeCompile;
-  m.customProgramCacheKey = () => 'chapel pool';
-  m.onBeforeCompile = (s, r) => { compile.call(m, s, r); s.fragmentShader = '#ifndef USE_FOG\nconst vec3 fogColor = vec3(.34, .43, .51);\n#endif\n' + s.fragmentShader; };
-  return new THREE.Mesh(g, m);
+  return new THREE.Mesh(g, waterMaterial());
 }
 /** Paving that follows the ground as far as one can ride, and is level behind the pool. */
 const paved: [number, number, number, number][] = [[.05, 4, 0, 1.6], [-.1, 4.7, -24, 0], [3.9, 18.1, 0, .12], [4.7, 18.1, -3.65, 0], [16.3, 18.1, -21.6, -3.65], [4.7, 18.1, -24, -21.55]];

@@ -3,13 +3,13 @@ import { patch } from '../../scene/materials';
 import type { P3 } from '../kit';
 import { Plates, mix } from './dam-kit';
 import { DAM, SALT } from './plan';
-import { still } from './works-water';
+import { waterMaterial } from '../../scene/water';
 
 export function pools(p: Plates) {
   const g = p.geometry(), col = g.attributes.color, tint = new THREE.BufferAttribute(new Float32Array(col.count*4),4);
   for (let i=0; i<col.count; i++) tint.setXYZW(i,col.getX(i)**.455,col.getY(i)**.455,col.getZ(i)**.455,.25);
   g.setAttribute('tint',tint); g.setAttribute('grid',new THREE.BufferAttribute(new Float32Array(col.count*2).fill(99),2));
-  const o = new THREE.Mesh(g,still()); o.receiveShadow = true;
+  const o = new THREE.Mesh(g, waterMaterial()); o.receiveShadow = true;
   return o;
 }
 

@@ -213,13 +213,7 @@ function pool(parts: Parts) {
   const g = join(parts), col = g.getAttribute('color'), tint = new THREE.BufferAttribute(new Float32Array(col.count * 4), 4);
   for (let i = 0; i < col.count; i++) tint.setXYZW(i, col.getX(i) ** 0.455, col.getY(i) ** 0.455, col.getZ(i) ** 0.455, 0.25);
   g.setAttribute('tint', tint); g.setAttribute('grid', new THREE.BufferAttribute(new Float32Array(col.count * 2).fill(99), 2));
-  const m = lake(), compile = m.onBeforeCompile;
-  m.customProgramCacheKey = () => 'lock water';
-  m.onBeforeCompile = (shader, renderer) => {
-    compile.call(m, shader, renderer);
-    shader.fragmentShader = '#ifndef USE_FOG\nconst vec3 fogColor = vec3(.34, .43, .51);\n#endif\n' + shader.fragmentShader;
-  };
-  return new THREE.Mesh(g, m);
+  return new THREE.Mesh(g, lake());
 }
 
 // ---- the Sorrento Hotel

@@ -342,10 +342,7 @@ function basins() {
   const w = new Pile(), { x, z } = POOL; w.foot = [x, z - 4]; w.sheet(0x3a4a42, rect(POOL.w, POOL.d, x, z), 0.15); w.foot = ROUND; w.sheet(0x3a4a42, ngon(2.08, 28, 0, ...ROUND), 0.2);
   const g = w.geometry(), n = g.attributes.position.count, tint = new THREE.BufferAttribute(new Float32Array(n * 4), 4); for (let i = 0; i < n; i++) { tint.setXYZW(i, 0.2, 0.27, 0.23, 0.2); g.attributes.normal.setXYZ(i, 0, 1, 0); }
   g.setAttribute('tint', tint); g.setAttribute('grid', new THREE.BufferAttribute(new Float32Array(n * 2).fill(99), 2)); if (g.attributes.position.count) { const p = g.attributes.position, a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(); for (let i = 0; i < n; i += 3) { a.fromBufferAttribute(p, i); b.fromBufferAttribute(p, i + 1); c.fromBufferAttribute(p, i + 2); if (b.clone().sub(a).cross(c.clone().sub(a)).y < 0) { p.setXYZ(i + 1, c.x, c.y, c.z); p.setXYZ(i + 2, b.x, b.y, b.z); } } }
-  // The same program as in the lock at Ballard, which also draws where there is no haze.
-  const m = waterMaterial(), compile = m.onBeforeCompile; m.customProgramCacheKey = () => 'lock water';
-  m.onBeforeCompile = (s, r) => { compile.call(m, s, r); s.fragmentShader = '#ifndef USE_FOG\nconst vec3 fogColor = vec3(.34, .43, .51);\n#endif\n' + s.fragmentShader; };
-  const o = new THREE.Mesh(g, m); o.receiveShadow = true; return o;
+  const o = new THREE.Mesh(g, waterMaterial()); o.receiveShadow = true; return o;
 }
 function jet() {
   const j = new Pile(), [x, z] = ROUND; j.foot = ROUND;

@@ -198,7 +198,10 @@ export function waterMaterial() {
   m.onBeforeRender = () => { wanted = 3; };
   return patch(m, 'water', [
     'attribute vec4 tint; attribute vec2 grid; varying vec4 vTint; varying vec2 vGrid; varying vec3 vAt;', 'vTint = tint; vGrid = grid; vAt = (modelMatrix * vec4(position, 1.)).xyz;',
-  ], ['varying vec4 vTint; varying vec2 vGrid; varying vec3 vAt; uniform vec4 uRoom[3], uRoomHue; uniform vec2 uRoomRun;', /* glsl */ `float sRough = 1., sMetal = 0.; vec3 sGlow = vec3(0.); diffuseColor.rgb = pow(vTint.rgb, vec3(2.2)) * .55; float own_ = 1.;
+  ], [/* glsl */ `varying vec4 vTint; varying vec2 vGrid; varying vec3 vAt; uniform vec4 uRoom[3], uRoomHue; uniform vec2 uRoomRun;
+#ifndef USE_FOG
+  const vec3 fogColor = vec3(.34, .43, .51); // landmarks draw it in passes without haze too
+#endif`, /* glsl */ `float sRough = 1., sMetal = 0.; vec3 sGlow = vec3(0.); diffuseColor.rgb = pow(vTint.rgb, vec3(2.2)) * .55; float own_ = 1.;
     if (uRoom[2].y > uRoom[2].x) { // somebody else draws the sea in there
       vec2 d = vAt.xz - uRoom[0].xy; float u = dot(d, uRoom[0].zw), n = dot(d, uRoom[1].xy); vec2 o = max(vec2(uRoom[2].x, uRoom[2].z) - vec2(u, n), vec2(u - uRoom[2].y, n - uRoom[1].z - uRoom[1].w * u));
       if (max(o.x, o.y) < 0.) discard; own_ = smoothstep(0., 1., length(max(o, 0.)) * uRoomHue.w); diffuseColor.rgb = mix(uRoomHue.rgb, diffuseColor.rgb, own_);

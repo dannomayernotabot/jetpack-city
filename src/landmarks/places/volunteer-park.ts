@@ -395,10 +395,7 @@ function water(parts: Parts) {
   const g = laid(parts), n = g.attributes.position.count, tint = new THREE.BufferAttribute(new Float32Array(n * 4), 4);
   for (let i = 0; i < n; i++) tint.setXYZW(i, 0.15, 0.21, 0.17, 0.2);
   g.setAttribute('tint', tint); g.setAttribute('grid', new THREE.BufferAttribute(new Float32Array(n * 2).fill(99), 2));
-  // The same program as in the lock at Ballard, which also draws where there is no haze.
-  const m = waterMaterial(), compile = m.onBeforeCompile; m.customProgramCacheKey = () => 'lock water';
-  m.onBeforeCompile = (s, r) => { compile.call(m, s, r); s.fragmentShader = '#ifndef USE_FOG\nconst vec3 fogColor = vec3(.34, .43, .51);\n#endif\n' + s.fragmentShader; };
-  const o = new THREE.Mesh(g, m); o.receiveShadow = true; o.name = 'pools'; return o;
+  const o = new THREE.Mesh(g, waterMaterial()); o.receiveShadow = true; o.name = 'pools'; return o;
 }
 const duck = () => join([oval(0, 0.07, 0, 0.1, 0.085, 0.19, 0x8c8275, 6), oval(0, 0.11, 0.17, 0.045, 0.04, 0.09, 0x2f2b28, 4), oval(0, 0.1, -0.13, 0.065, 0.075, 0.07, 0x5b3a28, 4), oval(0, 0.23, -0.17, 0.048, 0.055, 0.06, 0x24503d, 5), oval(0, 0.22, -0.245, 0.024, 0.012, 0.035, 0xc2a03c, 4)]);
 /** Nine on the reservoir and two on each pond, each on its own round. */
