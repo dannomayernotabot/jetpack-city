@@ -1,0 +1,26 @@
+name: Surf shaders on Windows
+
+# Builds the recorded shaders of the surf game one by one with Direct3D 11. Only for the working branch, never for main.
+on:
+  push:
+    branches: ['claude/friendly-archimedes-fr0ggu']
+    paths: ['try/**']
+
+permissions:
+  contents: read
+
+jobs:
+  one-by-one:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3]
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v7
+        with: { node-version: 24 }
+      - run: npm install --no-save --no-package-lock --ignore-scripts playwright-core@1.66.1 --prefix try
+      - run: node try/replay.mjs try/programs.json.gz ${{ matrix.shard }} 4 try/out-${{ matrix.shard }}.json
