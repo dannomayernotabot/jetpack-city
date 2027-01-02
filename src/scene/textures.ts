@@ -54,8 +54,8 @@ const spare: Worker[] = [];
 function rest(w: Worker) {
   w.onmessage = w.onerror = null;
   spare.push(w);
-  // Keep the same deadline across uses. By then the busiest part of the flight is over. Direct3D may still be building shaders, and the page would stand still for 3 s.
-  setTimeout(() => { const i = spare.indexOf(w); if (i >= 0) { spare.splice(i, 1); w.terminate(); } }, twice ? 180000 : 15000);
+  // Keep the same deadline across uses. By then the busiest part of the flight is over. Direct3D may build shaders for minutes, and the page would stand still until it is done. So there they stay until long after any start.
+  setTimeout(() => { const i = spare.indexOf(w); if (i >= 0) { spare.splice(i, 1); w.terminate(); } }, twice ? 600000 : 15000);
 }
 /** Unpacks one set of pictures and hands it to the shaders when it is complete. */
 function unpack(into: Set_, m: Unpack, turn: number): Promise<void> {
