@@ -1,10 +1,13 @@
 // node replay.mjs <programs.json.gz> <shard> <shards> <out.json>: builds each program by itself in Chrome on Direct3D 11 and says how long that takes.
 import pw from 'playwright-core';
 import { createServer } from 'node:http';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
-const [, , file, shard, shards, out] = process.argv, { list } = JSON.parse(gunzipSync(readFileSync(file)).toString()), seen = new Set();
-const mine = list.filter((r) => { const k = r.vs + r.fs; if (seen.has(k)) return false; seen.add(k); return true; }).filter((r, i) => i % +shards === +shard);
+import { spawnSync } from 'node:child_process';
+const [, , file, shard, shards, out] = process.argv, { list, rounds } = JSON.parse(gunzipSync(readFileSync(file)).toString()), seen = new Set();
+// With rounds every machine builds all of them that many times, in another order each time: the machines differ by half. One constant changes each time, so that nothing comes from a cache.
+const again = rounds && Array.from({ length: rounds }, (_, k) => list.map((r, i) => ({ ...r, k, sort: Math.sin((i + 1) * (k + 1 + 7 * +shard) * 12.9898), fs: r.fs.replace('#define EPSILON 1e-6', `#define EPSILON 1.0${k}${shard}e-6`) })).sort((a, b) => a.sort - b.sort)).flat();
+const mine = again || list.filter((r) => { const k = r.vs + r.fs; if (seen.has(k)) return false; seen.add(k); return true; }).filter((r, i) => i % +shards === +shard);
 const server = createServer((q, s) => { s.setHeader('content-type', 'text/html'); s.end('<canvas id=c width=64 height=64></canvas>'); }).listen(5599, '127.0.0.1');
 const b = await pw.chromium.launch({ channel: 'chrome', headless: true, args: [`--use-angle=${process.env.ANGLE ?? 'd3d11-warp'}`, '--enable-gpu', '--ignore-gpu-blocklist', '--disable-gpu-shader-disk-cache', '--disable-gpu-watchdog', '--enable-unsafe-swiftshader'] });
 const p = await b.newPage(); p.setDefaultTimeout(600000);
@@ -32,14 +35,22 @@ for (const r of mine) {
         gl.viewport(0, 0, 4, 4); const a = now(); gl.drawArrays(gl.TRIANGLES, 0, 3); const e = gl.getError(); if (k === 'page') gl.finish(); else gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.FLOAT, px); draws[k] = Math.round(now() - a); if (e) draws[k] += ' e' + e;
       }
       hlsl = [v, f].map((x) => (window.dbg?.getTranslatedShaderSource(x) ?? '').length);
-      if (t2 - t1 > 1500) window.slow = [v, f].map((x) => window.dbg?.getTranslatedShaderSource(x) ?? '');
+      if (t2 - t1 > 1500 || r.keep) window.slow = [v, f].map((x) => window.dbg?.getTranslatedShaderSource(x) ?? '');
     }
     const slow = window.slow; window.slow = undefined; gl.deleteProgram(g); gl.deleteShader(v); gl.deleteShader(f);
     return { compile: Math.round(t1 - t0), link: Math.round(t2 - t1), draws, ok, log, hlsl, slow };
   }, r);
-  all.push({ i: r.i, name: r.name, at: r.at, drawn: r.drawn, glsl: [r.vs.length, r.fs.length], ...o });
+  all.push({ k: r.k, i: r.i, name: r.name, at: r.at, drawn: r.drawn, glsl: [r.vs.length, r.fs.length], ...o });
   if (o.link > 700 || !o.ok) console.log(`#${r.i} ${r.name} compile ${o.compile} link ${o.link} draws ${JSON.stringify(o.draws)} ${o.ok ? '' : 'FAILED ' + o.log}`);
 }
+// What Microsoft's own compiler makes of the kept ones, with the line of the HLSL before each instruction.
+const kits = 'C:/Program Files (x86)/Windows Kits/10/bin', fxc = existsSync(kits) ? readdirSync(kits).map((d) => `${kits}/${d}/x64/fxc.exe`).filter((f) => existsSync(f)).at(-1) : null;
+if (fxc && +shard === 0) for (const k of list.filter((r) => r.keep)) {
+  const r = all.find((q) => q.i === k.i && q.slow); if (!r) continue; r.hlslText = /\/\/ COMPILER INPUT HLSL BEGIN([\s\S]*)\/\/ COMPILER INPUT HLSL END/.exec(r.slow[1])?.[1] ?? ''; writeFileSync('a.hlsl', r.hlslText);
+  const t = performance.now(), o = spawnSync(fxc, ['/nologo', '/T', 'ps_5_0', '/O2', '/Zi', '/E', 'main', '/Fc', 'a.asm', 'a.hlsl'], { encoding: 'utf8' }); r.fxc = Math.round(performance.now() - t); r.said = String(o.stderr).slice(0, 2000);
+  try { r.asm = readFileSync('a.asm', 'utf8'); } catch { r.asm = r.said; }
+}
+for (const r of all) delete r.slow;
 writeFileSync(out, JSON.stringify(all));
 console.log('TOTAL', all.length, 'programs; compile', all.reduce((s, r) => s + r.compile, 0), 'link', all.reduce((s, r) => s + r.link, 0), 'draws', all.reduce((s, r) => s + Object.values(r.draws).reduce((q, d) => q + parseInt(d), 0), 0), 'ms');
 await b.close(); server.close(); process.exit(0);
