@@ -28,7 +28,7 @@ export default [
     name: 'Flora Fountain', near: 700, lat: 18.932491, lon: 72.831501, look: 219, clear: 6, spots: [[-19, -13, 10], [-14, -21, 6]], body: [Array.from({ length: 16 }, (_, i): [number, number] => [8.7 * Math.cos(i * Math.PI / 8), 8.7 * Math.sin(i * Math.PI / 8)])],
     frontage: { width: 0, noParking: 0, free: [[0, 0, 13]] },
   }, {
-    name: 'Asiatic Society Town Hall', near: 1200, lat: 18.931828, lon: 72.836157, look: 279, clear: 12, body: [rect(87, 37, 0, -3), rect(34, 14, 0, -31.5), rect(13, 6, -36.6, -22), rect(13, 6, 36.6, -22)],
+    name: 'Asiatic Society Town Hall', near: 1200, lat: 18.931828, lon: 72.836157, look: 279, clear: 12, body: [rect(87, 37, 0, -3), rect(34, 10.5, 0, -29.75), rect(13, 6, -36.6, -22), rect(13, 6, 36.6, -22)],
     frontage: { width: 0, noParking: 0, free: [[0, -40, 9], [-14, -38, 7], [14, -38, 7]] },
   }, {
     name: 'Crawford Market', near: 1500, lat: 18.94745, lon: 72.834341, look: 290, clear: 12, spots: [[-25, -60, 11], [-44, -64, 14], [-8, -56, 8]],
@@ -37,6 +37,7 @@ export default [
     name: 'Gateway of India', near: 1800, high: true, lat: 18.921963, lon: 72.834561, look: 321, clear: 12, spots: [[-15, 0, 9], [15, 0, 9]],
     body: [-1, 1].flatMap((k) => [rect(4.6, 5, 7, k * 8.6), rect(4.4, 2.2, 11.2, k * 5.9), rect(4.4, 2.2, -11.2, k * 5.9), rect(4.6, 5, -7, k * 8.6), rect(5.2, 2.2, 19, k * 5.9), rect(5.2, 2.2, -19, k * 5.9), rect(2, 4.3, k * 20.6, 4.6), rect(2, 4.3, k * 20.6, -4.6)]),
     frontage: { width: 0, noParking: 0, free: [[0, 0, 24], [0, -26, 16], [0, -44, 14]] },
+    floor() { const p = rect(44.6, 19).flat(); return { x: 0, z: 0, own: [p], kerbs: [], slabs: [{ p, up: 0.04, rgb: 0xa59a80, kind: 1, f: { x: 0, z: 0, dx: 1, dz: 0 } }] }; },
   }, {
     name: 'Taj Mahal Palace', near: 2600, high: true, lat: 18.9219, lon: 72.833091, look: 114, clear: 26, spots: [[-60, 14, 10]],
     body: [[[82, -42], [-41, -42], [-41, -33], [-73, -33], [-77.3, 0], [-77.3, 28], [-39, 28], [-8.2, 28], [-8.5, -11], [49.8, -11], [50, 38], [81, 41]]],
@@ -44,14 +45,14 @@ export default [
     name: 'Bandra–Worli Sea Link', near: 5200, high: true, lat: 19.0353, lon: 72.81694, look: 104,
   }, {
     name: 'Haji Ali Dargah', near: 2200, lat: 18.982814, lon: 72.808988, look: 160, clear: 30, spots: [[13, -6, 12], [-6, 17, 9], [20, 4, 9]], frontage: { width: 0, noParking: 0, free: [[39, -44, 9]] },
-    body: [[[26, 40], [55, -24], [45, -29], [39.5, -32], [37, -26], [31, -29], [29, -38], [18, -44], [-1, -54], [-31, 27], [4, 39]]],
+    body: [[[30.5, 53.2], [68.4, -30.7], [55.4, -36.4], [48.7, -45.9], [40.9, -39.1], [33.9, -43], [32.2, -50.4], [19.8, -56.4], [-4.9, -69.3], [-44.3, 36.4], [2.2, 51.9]]],
   }, {
     name: 'Siddhivinayak Temple', near: 1600, lat: 19.016876, lon: 72.830402, look: 234, clear: 12, spots: [[6, -23, 16]], body: [rect(24, 18)],
   }, {
     name: 'Mount Mary Basilica', near: 1300, lat: 19.046565, lon: 72.822642, look: 267, clear: 14, spots: [[0, -15, 14], [4, 18, 12], [-4, -66, 12], [-10, -39, 7], [2, -39, 7], [13, -39, 7]],
-    body: [rect(18, 32, -1, -15), rect(30, 34, 0, 13), [[-15.7, -57.8], [-12.7, -58.2], [-11, -69], [-4, -72], [4, -69], [4.7, -58], [7.2, -58.6], [9, -68], [0, -76], [-10, -75], [-17, -66]]],
+    body: [rect(18, 32, -1, -15), rect(24, 5, -1, -33.2), rect(30, 34, 0, 13), [[-15.7, -57.8], [-12.7, -58.2], [-11, -69], [-4, -72], [4, -69], [4.7, -58], [7.2, -58.6], [9, -68], [0, -76], [-10, -75], [-17, -66]]],
     frontage: { width: 0, noParking: 0, free: [[-1, -42, 9], [-3, -52, 8]] },
   }, {
-    name: 'Mahalaxmi Dhobi Ghat', near: 1100, lat: 18.982688, lon: 72.825071, look: 215, clear: 46, spots: [[-3, -54, 11], [-28, -48, 14]], body: [rect(88, 84, 0, 0)],
+    name: 'Mahalaxmi Dhobi Ghat', near: 1100, lat: 18.982688, lon: 72.825071, look: 215, clear: 46, spots: [[-3, -54, 11], [-28, -48, 14]], body: [rect(90, 88, 0, 0)],
   }),
 ] satisfies Landmark[];
