@@ -537,7 +537,9 @@ export const LOOKS = {
 };
 export type LookName = keyof typeof LOOKS;
 export const NAMES = Object.keys(LOOKS) as LookName[];
-export const pageOf = (n: LookName) => n === 'banyan' ? 'ficus' : n === 'monkeypod' || n === 'mango' || n === 'ficus' ? n : LOOKS[n].palm ? 'palms' : 'leaves';
+/** Pictures of leaves. Each is fetched only where its plants grow. */
+export type PageName = 'leaves' | 'palms' | 'monkeypod' | 'ficus' | 'mango';
+export const pageOf = (n: LookName): PageName => n === 'banyan' ? 'ficus' : n === 'monkeypod' || n === 'mango' || n === 'ficus' ? n : LOOKS[n].palm ? 'palms' : 'leaves';
 /** Brightness and transmission of the three coarser versions, then shadow shares for the middle and far maps and, optionally, the nearest. */
 export const EVEN: Partial<Record<LookName, readonly number[]>> = {
   oldFir: [1.02, 1.07, 1.12, 1, 1, 0.75, 1, 1],

@@ -16,7 +16,7 @@ import { LIT } from '../light';
 import { makeRoom, world as shared } from '../materials';
 import { sheet, small } from '../pack';
 import { BARK } from './body';
-import type { Look } from './grow';
+import type { Look, PageName } from './grow';
 
 /** Brightness that the leaves on the cards have on average: see plain() in tools/plants/cards.mjs. */
 const MEAN = 0.3;
@@ -26,25 +26,27 @@ export const FOLIAGE = [.045, .09, .032];
 const BARKS = 5;
 
 interface Page { cards: THREE.Texture; slopes: THREE.Texture; cut: number }
-export interface Pictures { leaves: Page; palms: Page; monkeypod: Page; ficus: Page; mango: Page; bark: THREE.DataArrayTexture }
+/** The leaves every city needs, and the pages that have come since. */
+export type Pictures = { bark: THREE.DataArrayTexture; leaves: Page } & Partial<Record<PageName, Page>>;
+/** Colour, slopes, the size on phones, and the cutoff. */
+const SHEETS: Record<PageName, [colour: string, normal: string, size: [number, number], cut: number]> = {
+  leaves: [cardsC, cardsN, [1024, 1024], 0], palms: [palmsC, palmsN, [512, 672], 0],
+  monkeypod: [podC, podN, [768, 256], 0.365], ficus: [ficusC, ficusN, [768, 256], 0.5], mango: [mangoC, mangoN, [768, 256], 0.5],
+};
+export async function pageFor(name: PageName): Promise<Page> {
+  const [colour, normal, size, cut] = SHEETS[name], flat = (url: string) => sheet(url, small() ? size : undefined);
+  const [cards, slopes] = await Promise.all([flat(colour), flat(normal)]);
+  slopes.colorSpace = THREE.NoColorSpace;
+  return { cards, slopes, cut };
+}
 export async function pictures(): Promise<Pictures> {
-  const tiny = small(), part = tiny ? 256 : 512;
-  const page = async (colour: string, normal: string, size: [number, number], cut = 0) => {
-    const flat = (url: string) => sheet(url, tiny ? size : undefined);
-    const [cards, slopes] = await Promise.all([flat(colour), flat(normal)]);
-    slopes.colorSpace = THREE.NoColorSpace;
-    return { cards, slopes, cut };
-  };
-  const [leaves, palms, monkeypod, ficus, mango, c, n] = await Promise.all([
-    page(cardsC, cardsN, [1024, 1024]), page(palmsC, palmsN, [512, 672]),
-    page(podC, podN, [768, 256], 0.365), page(ficusC, ficusN, [768, 256], 0.5), page(mangoC, mangoN, [768, 256], 0.5),
-    sheet(barkC, [part, part * BARKS]), sheet(barkN, [part, part * BARKS]),
-  ]);
+  const part = small() ? 256 : 512;
+  const [leaves, c, n] = await Promise.all([pageFor('leaves'), sheet(barkC, [part, part * BARKS]), sheet(barkN, [part, part * BARKS])]);
   const g = new OffscreenCanvas(part, part * BARKS).getContext('2d', { willReadFrequently: true })!, all = new Uint8Array(part * part * 4 * BARKS * 2);
   for (const [k, t] of [c, n].entries()) { g.drawImage(t.image as ImageBitmap, 0, 0); all.set(g.getImageData(0, 0, part, part * BARKS).data, k * part * part * 4 * BARKS); t.dispose(); }
   const bark = new THREE.DataArrayTexture(all, part, part, BARKS * 2);
   Object.assign(bark, { format: THREE.RGBAFormat, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, magFilter: THREE.LinearFilter, minFilter: THREE.LinearMipmapLinearFilter, generateMipmaps: true, anisotropy: 4, needsUpdate: true });
-  return { leaves, palms, monkeypod, ficus, mango, bark };
+  return { leaves, bark };
 }
 
 /** Moves a plant in the wind: the trunk as a whole, each bough, and the leaves on it. The shadow moves the same way. Needs `transformed` and an instance.

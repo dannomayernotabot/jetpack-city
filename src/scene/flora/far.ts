@@ -101,7 +101,7 @@ export class Far {
   /** Takes the pictures of one plant. */
   take(r: THREE.WebGLRenderer, k: number, g: THREE.BufferGeometry) {
     const look = LOOKS[NAMES[k]], [w, ...h] = half(k), mesh = new THREE.Mesh(g, this.shot), scene = new THREE.Scene(), cam = new THREE.OrthographicCamera(), was = { to: r.getRenderTarget(), auto: r.autoClear, colour: r.getClearColor(new THREE.Color()), alpha: r.getClearAlpha(), shadow: r.shadowMap.autoUpdate };
-    const page = this.p[pageOf(NAMES[k])];
+    const page = this.p[pageOf(NAMES[k])]!;
     this.shot.uniforms.uCut.value = page.cut;
     this.shot.uniforms.uCards.value = page.cards; this.shot.uniforms.uSlopes.value = page.slopes;
     (this.shot.uniforms.uWood.value as THREE.Color).set(look.wood ?? 0xffffff); this.shot.uniforms.uPeel.value.set(...(look.peel ?? [0, 0, 0, 0]));
@@ -156,7 +156,7 @@ export class Far {
       s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vOwn; varying vec2 vShot; flat varying vec4 vCells; flat varying vec3 vMix; flat varying vec2 vYaw; uniform sampler2D uShots, uTurns; float vShade; vec3 turn_; vec4 own_;
   vec2 cell_(float n) {
     vec2 p = vShot;
-    if (vOwn.y == ${coco}.) {
+    if (abs(vOwn.y - ${coco}.) < .5) {
       float t = clamp(${LOOKS.coconut.high / (2 * h)} + (p.y - .5) * ${half(coco)[1] / (scale * h * Math.cos(RISES[0] * rad))}, 0., 1.);
       p.x = clamp(p.x + (n == vCells.x ? vCells.w : vMix.z) * pow(t, 1.7), 0., 1.);
     }
@@ -206,8 +206,8 @@ export class Far {
     vShade = clamp(t.a * 2. - 1., 0., 1.); vec3 n = t.xyz * 2. - 1.; turn_ = vec3(n.x * vYaw.x - n.z * vYaw.y, n.y, n.x * vYaw.y + n.z * vYaw.x);
     float wood = 1. - smoothstep(.25, .5, t.a);
     // A slim stem still holds up the crown when it is less than a pixel across.
-    if (vOwn.y >= ${coco}. && vOwn.y <= ${NAMES.indexOf('date')}.) c.a *= 1. + wood * smoothstep(.5, 2.5, lod);
-    if (vOwn.y == ${NAMES.indexOf('banyan')}.) c.a *= 1. + wood * .65;
+    if (vOwn.y > ${coco}. - .5 && vOwn.y < ${NAMES.indexOf('date')}. + .5) c.a *= 1. + wood * smoothstep(.5, 2.5, lod);
+    if (abs(vOwn.y - ${NAMES.indexOf('banyan')}.) < .5) c.a *= 1. + wood * .65;
     diffuseColor = vec4(c.rgb * c.rgb * 2.5 * mix(vColor.rgb * mix(.22, 1.12, smoothstep(.2, .95, vShade)), vec3(${GREY}), wood), min(1., c.a * (1. + .22 * lod)));
     diffuseColor.rgb = frosted(diffuseColor.rgb, turn_.y, vShade, c.g * c.g * .75);
     // The half of a crown that is turned away from the sun lies in the shade of the other. How far out a leaf is and on which side tells how deep.

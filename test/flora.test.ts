@@ -2,7 +2,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { type BufferGeometry, Color, Line3, type Vector3 } from 'three';
 import { expect, it, vi } from 'vitest';
-import { Flora, step, understorey } from '../src/scene/flora';
+import { Flora, pagesOf, step, understorey } from '../src/scene/flora';
 import { BARK, Body, V } from '../src/scene/flora/body';
 import { EVEN, LOOKS, type LookName, NAMES, pageOf } from '../src/scene/flora/grow';
 import { dress } from '../src/scene/flora/kinds';
@@ -408,6 +408,12 @@ it('dresses the surveyed palms, flowering crowns and slender evergreens of Honol
     expect(Flora.prototype.covers(k, true)).toBe(true);
     expect(tree(honolulu, 0, 1, 0, k, species, h, r).name).toBe(species === 'banyan' && h >= 10 ? 'banyan' : look);
   }
+});
+
+it('fetches the plants of the tropics only where they grow', () => {
+  expect(pagesOf(seattle)).toEqual(['leaves']);
+  expect(pagesOf(miami)).toContain('palms');
+  expect(pagesOf(honolulu)).toEqual(['leaves', 'palms', 'monkeypod', 'ficus', 'mango']);
 });
 
 it('keeps the same eight broadleaf choices in Seattle and Paris', () => {

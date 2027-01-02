@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { plan } from '../../machine';
+import { turn } from '../../shared/ask';
 import type { Region } from '../../shared/region';
 import { FORM } from '../../shared/species';
 import { PALMS, PLOT, TREE } from '../../shared/types';
@@ -8,23 +9,44 @@ import { place } from '../many';
 import { world as shared } from '../materials';
 import { once, small } from '../pack';
 import { Far } from './far';
-import { EVEN, type Level, type LookName, LOOKS, NAMES, pageOf } from './grow';
+import { EVEN, type Level, type LookName, LOOKS, NAMES, type PageName, pageOf } from './grow';
 import { type Dress, dress } from './kinds';
-import { barkSkin, FOLIAGE, leafSkin, pictures, shadeOf } from './skin';
+import { barkSkin, FOLIAGE, leafSkin, pageFor, type Pictures, pictures, shadeOf } from './skin';
 
 // Plants made of scanned leaves, needles and bark. They come after the first ride has begun and take the place of the simple trees in trees.ts.
 // Each has four versions: every leaf, half of them, a few large cards, and a picture of itself.
 
-interface Stock { shapes: THREE.BufferGeometry[][]; far: Far; taken: number; /** For each of LOOKS: leaves, bark. */ skins: THREE.Material[][]; shade: THREE.Material[]; warm?: Promise<unknown>; ready: boolean }
+interface Stock { p: Pictures; /** Empty for looks whose page has not been fetched. */ shapes: THREE.BufferGeometry[][]; far: Far; /** The shaders for the distant pictures are there. */ set: boolean; /** Looks whose distant picture is taken. */ drawn: Set<number>; /** For each of LOOKS: leaves, bark. */ skins: THREE.Material[][]; shade: THREE.Material[]; warm?: Promise<unknown>; ready: boolean }
 const breath = () => new Promise<void>((ok) => setTimeout(ok, 8));
-/** All that is the same in every city. Grown a little at a time, so that no picture has to wait for it. */
+/** All looks of one page. Grown a little at a time, so that no picture has to wait for them. */
+async function fill(s: Stock, name: PageName, page: Pictures['leaves']) {
+  const leaves = leafSkin(page), shade = shadeOf(page), grown: [number, THREE.BufferGeometry[]][] = [];
+  for (const [k, n] of NAMES.entries()) {
+    if (pageOf(n) !== name) continue;
+    const l: THREE.BufferGeometry[] = [];
+    for (const level of [0, 1, 2] as Level[]) { l.push(LOOKS[n].grow(level).done()); await breath(); }
+    grown.push([k, l]);
+  }
+  // All at once: another city may be drawing its distant pictures meanwhile.
+  s.p[name] = page;
+  for (const [k, l] of grown) { s.skins[k] = [leaves, barkSkin(s.p, LOOKS[NAMES[k]])]; s.shade[k] = shade; s.shapes[k] = l; }
+}
+/** What every city needs. */
 const stock = once<Stock>(async () => {
-  const p = await pictures(), shapes: THREE.BufferGeometry[][] = [];
-  for (const n of NAMES) { const l: THREE.BufferGeometry[] = []; for (const level of [0, 1, 2] as Level[]) { l.push(LOOKS[n].grow(level).done()); await breath(); } shapes.push(l); }
-  const skin = (page: typeof p.leaves) => ({ leaves: leafSkin(page), shade: shadeOf(page) });
-  const pages = { leaves: skin(p.leaves), palms: skin(p.palms), monkeypod: skin(p.monkeypod), ficus: skin(p.ficus), mango: skin(p.mango) };
-  return { shapes, far: new Far(p), taken: -1, skins: NAMES.map((n) => [pages[pageOf(n)].leaves, barkSkin(p, LOOKS[n])]), shade: NAMES.map((n) => pages[pageOf(n)].shade), ready: false };
+  const p = await pictures(), s: Stock = { p, shapes: NAMES.map(() => []), far: new Far(p), set: false, drawn: new Set(), skins: [], shade: [], ready: false };
+  await fill(s, 'leaves', p.leaves);
+  return s;
 }, plan.trees);
+/** Palms and the broad trees of the tropics come only where they grow. Elsewhere a palm keeps its simple shape. */
+export const pagesOf = (r: Region): PageName[] => ['leaves', ...(r.palm > 0 || r.tropic > 0 ? ['palms'] as const : []), ...(r.tropic > 0 ? ['monkeypod', 'ficus', 'mango'] as const : [])];
+const coming = new Map<PageName, Promise<void>>();
+function bring(s: Stock, name: PageName) {
+  let p = coming.get(name);
+  if (!p) coming.set(name, p = turn(async () => fill(s, name, await pageFor(name))).catch((e) => { coming.delete(name); throw e; }));
+  return p;
+}
+/** The next look whose distant picture is still to be taken, or -1. */
+const undrawn = (s: Stock) => s.shapes.findIndex((l, k) => l.length > 0 && !s.drawn.has(k));
 
 /** The same shape for many plants. Only what is new goes to the graphics card. */
 class Herd {
@@ -63,7 +85,7 @@ class Herd {
 /** Numbers of a dressed plant: x, y, z, turn, how much higher and wider than its model, which look, red, green, blue, moss (negative: share in flower), a number of its own, and its size in metres. Then what frame() remembers:
  * the version you see, the one that takes its place, how far that has come (0 none), and in which picture it was last seen. Last how much thicker its trunk is than that of the model. */
 const N = 18;
-const mango = NAMES.indexOf('mango'), ficus = NAMES.indexOf('ficus'), rain = NAMES.indexOf('monkeypod'), banyan = NAMES.indexOf('banyan'), slip = NAMES.indexOf('slip');
+const mango = NAMES.indexOf('mango'), ficus = NAMES.indexOf('ficus'), rain = NAMES.indexOf('monkeypod'), banyan = NAMES.indexOf('banyan'), slip = NAMES.indexOf('slip'), round = NAMES.indexOf('round'), royal = NAMES.indexOf('royal');
 /** Names that say little about the tree. */
 const VAGUE = new Set(['palm', 'broadleaf', 'conifer']);
 const replaced = new WeakMap<Float32Array, Map<number, Float32Array>>();
@@ -164,21 +186,39 @@ export class Flora {
   /** How many pictures there have been. */ private now = 1;
   private frustum = new THREE.Frustum(); private m4 = new THREE.Matrix4(); private ball = new THREE.Sphere();
 
+  /** Looks whose leaves are not fetched for this place. */ private lacks?: Set<number>;
+  private closed = false; private timer?: ReturnType<typeof setTimeout>;
+
   /** again: the trees have to be sorted anew. */
   constructor(private region: Region, private again: () => void, private room: (x: number, z: number) => number, private trunks?: Map<string, number>) {
-    this.stop = stock((s) => {
-      this.s = s;
-      this.levels = s.shapes.map((l, k) => l.map((g, j) => new Herd(g, s.skins[k], [70, 420, 1500][j])));
-      this.casters = s.shapes.map((l, k) => [1, 2].map((j) => new Herd(l[j], s.skins[k], j === 1 ? 160 : 400, s.shade[k])));
-      const card = new THREE.PlaneGeometry(2, 2);
-      this.cards = new Herd(card, region.alpine ? s.far.stand : s.far.material, small() ? 9000 : 22000); this.near = new Herd(card, s.far.material, 3000); this.dark = new Herd(card, s.far.material, 8000, s.far.shade);
-      this.group.add(this.cards.mesh, this.near.mesh, this.dark.mesh, ...[...this.levels, ...this.casters].flat().map((h) => h.mesh));
-      if (s.ready) { shared.come.value = 2; this.there = true; again(); }
-    });
+    const pages = pagesOf(region);
+    this.lacks = new Set(NAMES.flatMap((n, k) => pages.includes(pageOf(n)) ? [] : [k]));
+    const join = (s: Stock, pause = 1500) => {
+      const more = pages.filter((n) => !s.p[n]);
+      if (!more.length) return this.enter(s);
+      Promise.all(more.map((n) => bring(s, n))).then(() => { if (!this.closed) this.enter(s); }, (e) => {
+        if (this.closed) return;
+        console.warn('plants', e);
+        this.timer = setTimeout(() => join(s, Math.min(30000, pause * 2)), pause);
+      });
+    };
+    this.stop = stock((s) => join(s));
+  }
+  private enter(s: Stock) {
+    const { region, lacks } = this;
+    // New looks came after the pictures of the others were taken. Until theirs are there too, the simple trees stand in, as after a lost context.
+    if (s.drawn.size && undrawn(s) >= 0) { s.set = s.ready = false; s.warm = undefined; shared.come.value = 0; }
+    this.s = s;
+    this.levels = s.shapes.map((l, k) => lacks!.has(k) ? [] : l.map((g, j) => new Herd(g, s.skins[k], [70, 420, 1500][j])));
+    this.casters = s.shapes.map((l, k) => lacks!.has(k) ? [] : [1, 2].map((j) => new Herd(l[j], s.skins[k], j === 1 ? 160 : 400, s.shade[k])));
+    const card = new THREE.PlaneGeometry(2, 2);
+    this.cards = new Herd(card, region.alpine ? s.far.stand : s.far.material, small() ? 9000 : 22000); this.near = new Herd(card, s.far.material, 3000); this.dark = new Herd(card, s.far.material, 8000, s.far.shade);
+    this.group.add(this.cards.mesh, this.near.mesh, this.dark.mesh, ...[...this.levels, ...this.casters].flat().map((h) => h.mesh));
+    if (s.ready) { shared.come.value = 2; this.there = true; this.again(); }
   }
   get on() { return !!this.s?.ready; }
   /** Whether there is a scanned plant for this kind of TREE. surveyed: somebody has named its species. Then the slim ones are conifers of the north and not those of the Mediterranean. */
-  covers(kind: number, surveyed = false) { return kind === TREE.leaf || kind === TREE.fir || kind === TREE.tall || kind === TREE.pine || !!PALMS[kind] || (surveyed && kind === TREE.cypress); }
+  covers(kind: number, surveyed = false) { return kind === TREE.leaf || kind === TREE.fir || kind === TREE.tall || kind === TREE.pine || (!!PALMS[kind] && !this.lacks?.has(royal)) || (surveyed && kind === TREE.cypress); }
 
   /** Only border blocks can have a wall or a crown on a square that came later. */
   border(a: Float32Array, version: number) {
@@ -208,6 +248,7 @@ export class Flora {
         const known = wide > 6 && a[i + 6] >= 0, part = known ? Math.min(1, (a[i + 3] * FORM[a[i + 4]][0]) / a[i + 7]) : 1;
         if (!dress(d, this.region, a[i + 4], a[i + 3], gx, gz, turn, species && known ? species[a[i + 6]] : undefined, known ? a[i + 7] : 0, known ? a[i + 8] / part : 0, a[i + 1], () => this.room(x, z), wide > 6 && a[i + 6] === -2)) continue;
         if (part < 0.995) { d.high *= part; d.wide *= part; }
+        if (this.lacks?.has(d.look)) { if (LOOKS[NAMES[d.look]].palm) continue; d.look = round; }
       }
       const l = LOOKS[NAMES[d.look]], own = !garden && d.look !== banyan && wide > 6 && a[i + 6] >= 0 && a[i + 9] > 0 && l.girth ? a[i + 9] / 2 / Math.sqrt(l.stems!) / (d.wide / l.wide) : 0;
       if (!garden && wide > 6 && a[i + 6] >= 0 && !VAGUE.has(species?.[a[i + 6]] ?? 'palm')) (known ??= new Set()).add(o);
@@ -270,7 +311,7 @@ export class Flora {
         const h = k < 1 ? l[away < near * 0.65 && !l[0].full ? 0 : 1] : k < 2 && away < near * 1.2 ? l[1] : null;
         if (h && !h.full) { h.add(d, i, SAME[d[i + 6]].shadow[h === l[0] ? 0 : 1], 0); cards_.push([d, i]); if (h === l[0]) leafy.push([d, i]); } else if (k < 2) { if (!dark.full) dark.add(d, i, SAME[d[i + 6]].shadow[3], d[i + 6]); } else cards_.push([d, i]);
       });
-      for (const l of casters) { l[0].upTo[k] = k ? 0 : l[0].n; l[1].upTo[k] = k < 2 ? l[1].n : 0; }
+      for (const l of casters) if (l.length) { l[0].upTo[k] = k ? 0 : l[0].n; l[1].upTo[k] = k < 2 ? l[1].n : 0; }
       // Those with every leaf in the finest map have fewer in the middle one.
       if (!k) for (const [d, i] of leafy) { const h = casters[d[i + 6]][1]; if (!h.full) h.add(d, i, SAME[d[i + 6]].shadow[1], 0); }
       if (k < 2) dark.upTo[k] = dark.n;
@@ -333,8 +374,8 @@ export class Flora {
     const s = this.s;
     if (!s) return;
     // The cards are pictures drawn on the GPU. After context loss use the simple trees until they are drawn again.
-    if (s.taken > 0 && !r.properties.has(s.far.all)) {
-      s.taken = -1; s.warm = undefined; s.ready = this.there = false;
+    if (s.drawn.size && !r.properties.has(s.far.all)) {
+      s.drawn.clear(); s.warm = undefined; s.set = s.ready = this.there = false;
       shared.come.value = 0; this.again();
     }
     this.group.visible = s.ready;
@@ -381,12 +422,13 @@ export class Flora {
   /** Takes the pictures of all plants, one plant each time, and has the graphics card get everything ready before it is shown. */
   private prepare(r: THREE.WebGLRenderer, camera: THREE.Camera, s: Stock) {
     // The first tree may have to wait several frames for both shaders.
-    if (s.taken < 0) {
-      s.warm ??= s.far.prepare(r, s.shapes[0][0]).catch(() => {}).then(() => { s.taken = 0; s.warm = undefined; });
+    if (!s.set) {
+      s.warm ??= s.far.prepare(r, s.shapes[0][0]).catch(() => {}).then(() => { s.set = true; s.warm = undefined; });
       return;
     }
     // At picture scale the finer twigs would close the holes between bunches.
-    if (s.taken < NAMES.length) { s.far.take(r, s.taken, s.shapes[s.taken][s.taken === mango || s.taken === ficus || s.taken === banyan ? 2 : 0]); s.taken++; return; }
+    const k = undrawn(s);
+    if (k >= 0) { s.far.take(r, k, s.shapes[k][k === mango || k === ficus || k === banyan ? 2 : 0]); s.drawn.add(k); return; }
     if (s.warm) return;
     s.far.done();
     let top: THREE.Object3D = this.group;
@@ -406,8 +448,8 @@ export class Flora {
         if (shade === s.shade[0]) { shade.alphaTest = 0; r.compile(sample, camera, scene); }
       }
     } finally { scene.fog = fog; }
-    s.warm = r.compileAsync(some, camera, scene).catch(() => {}).then(() => { to.dispose(); if (s.taken === NAMES.length) { s.ready = true; this.again(); } });
+    s.warm = r.compileAsync(some, camera, scene).catch(() => {}).then(() => { to.dispose(); s.warm = undefined; if (s.set && undrawn(s) < 0) { s.ready = true; this.again(); } });
     r.setRenderTarget(was);
   }
-  close() { this.stop(); for (const h of [...this.levels, ...this.casters].flat()) h.close(); if (this.s) { this.cards.close(); this.near.close(); this.dark.close(); } this.group.removeFromParent(); }
+  close() { this.closed = true; clearTimeout(this.timer); this.stop(); for (const h of [...this.levels, ...this.casters].flat()) h.close(); if (this.s) { this.cards.close(); this.near.close(); this.dark.close(); } this.group.removeFromParent(); }
 }
