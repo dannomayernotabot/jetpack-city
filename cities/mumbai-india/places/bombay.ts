@@ -94,7 +94,7 @@ class Work {
   parts() {
     if (this.done || (!this.i && !this.more.length)) return this.done ?? this.more;
     const whole = joined(this.more, this.a, this.i);
-    if (this.a.length) { spare.push(this.a); this.a = []; }
+    if (this.a.length) { if (!spare.length) spare.push(this.a); this.a = []; }
     return this.done = [whole];
   }
 }
@@ -173,7 +173,7 @@ function terminus() {
     s.row(l, 8.4, 10, 1.4, 3.6, { ...o, posts: pale, sill: false }); s.rail(l, 7.5, pale, 0.9); s.ledge(l, 13, 0.35, 0.45, pale);
     s.row(l, 14, 10, 1.4, 3.4, { ...o, posts: pale, sill: false }); s.rail(l, 13.3, pale, 0.9); s.ledge(l, 18.2, 0.3, 0.4, grey);
     s.row(l, 19, 14, 0.85, 2, { ...o, sill: false }); s.ledge(l, 22, 0.6, 0.8, pale, 18);
-    for (const u of [-5.5, 0, 5.5]) { s.roof.put(GABLE, tile, u, 24.3, 1.2, 2.8, 2.2, 4); s.stone.put(GABLE, pale, u, 24.2, 0.9, 2.6, 2.2, 0.4); s.stone.box(wall, u, 22.6, 1.8, 2.3, 1.7, 1.6); s.arch(u, 22.8, 0, 0.01, { ...o, sill: false }); s.dark.put(PANE[0], pane, u, 22.9, 0.9, 1, 1.7, 1); }
+    for (const u of [-5.5, 0, 5.5]) { s.roof.put(GABLE, tile, u, 24.3, 1.2, 2.8, 2.2, 4); s.stone.put(GABLE, pale, u, 24.2, 0.9, 2.6, 2.2, 0.4); s.stone.box(wall, u, 22.6, 1.8, 2.3, 1.7, 1.6); s.dark.put(PANE[0], pane, u, 22.9, 0.9, 1, 1.7, 1); }
     // The round towers in the corners, each with a dome of its own.
     const x = k * 27.6, z = -5.2;
     g.push(prism(ngon(4.1, 12, 0, x, z), -2, 28.6, wall)); for (const y of [7.1, 13, 18.4, 22.4, 28]) g.push(prism(ngon(4.5, 12, 0, x, z), y, y + 0.5, pale));
@@ -227,8 +227,9 @@ function terminus() {
   }
   // The garden wall and gate piers before the court.
   for (let i = -5; i <= 5; i++) if (i) { g.push(...[prism(rect(0.7, 0.7, i * 4.7, -36.6), -0.5, 2, pale), prism(rect(1, 1, i * 4.7, -36.6), 2, 2.5, grey)]); }
-  for (const k of [-1, 1]) for (let i = 0; i < 42; i++) s.dark.box(0x1f2524, k * (5 + i * 0.46), 0, -36.6, 0.05, 1.7, 0.05);
-  for (const k of [-1, 1]) s.dark.box(0x1f2524, k * 14.6, 1.4, -36.6, 19, 0.08, 0.08);
+  // The driveway on one side stays open.
+  s.face(0, 0); for (const k of [-1, 1]) for (let i = k > 0 ? 10 : 0; i < 42; i++) s.dark.box(0x1f2524, k * (5 + i * 0.46), 0, -36.6, 0.05, 1.7, 0.05);
+  for (const k of [-1, 1]) s.dark.box(0x1f2524, k > 0 ? 16.8 : -14.6, 1.4, -36.6, k > 0 ? 14.6 : 19, 0.08, 0.08);
   return s.build();
 }
 
@@ -296,7 +297,7 @@ function rajabai() {
     const x = a * 4.8, z = b * 4.8; g.push(prism(ngon(1.35, 8, Math.PI / 8, x, z), 10, 69, wall)); s.pin(x, z, 1.1, 66, 70.4, 74, wall, pale); s.pin(a * 6.2, b * 6.2, 0.9, 0, 18.6, 22, wall, pale, 6);
     for (const y of [18.6, 26.6, 34.6, 43, 57.4, 67.4]) g.push(prism(ngon(1.65, 8, Math.PI / 8, x, z), y, y + 0.4, pale));
   }
-  const oct = ngon(4, 8, Math.PI / 8); g.push(prism(oct, 68, 77, wall), prism(ngon(4.6, 8, Math.PI / 8), 76.6, 77.4, pale), prism(ngon(3.9, 8, Math.PI / 8), 77.4, 87, grey, ngon(0.1, 8, Math.PI / 8)), dye(rod(0.12, 0.04, 1.8, 0, 86.6, 0, 5), pale));
+  const oct = ngon(4, 8, Math.PI / 8); g.push(prism(oct, 68, 77, wall), prism(ngon(4.6, 8, Math.PI / 8), 76.6, 77.4, pale), prism(ngon(3.9, 8, Math.PI / 8), 77.4, 83.6, grey, ngon(0.1, 8, Math.PI / 8)), dye(rod(0.12, 0.04, 1.8, 0, 83.2, 0, 5), pale));
   s.round(oct, () => { s.arch(0, 69.6, 1.9, 6, { ...o, sill: false }); s.stone.put(GABLE, pale, 0, 76, -0.3, 2.8, 3, 0.6); }); s.face(0, 0);
   for (let i = 0; i < 8; i++) { const a = Math.PI / 8 + i * Math.PI / 4; s.pin(Math.cos(a) * 4.3, Math.sin(a) * 4.3, 0.36, 68, 77.2, 79.6, pale, pale, 5); }
   // The library: a cloister of wide arches, and a loggia above.
@@ -316,22 +317,22 @@ function rajabai() {
 function court() {
   const s = new Site(), wall = 0x857a6d, pale = 0xc9bda4, tile = 0x99604c, grey = 0x6a6259, o: Row = { trim: pale };
   const g = s.stone.more, r = s.roof.more;
-  const blocks: [number, number, number, number, number][] = [[-31, 5, 40, 34, 21], [-62, 3, 24, 40, 23], [31, 5, 36, 36, 21], [62, 6, 26, 30, 23]];
+  const blocks: [number, number, number, number, number][] = [[-31, 5, 40, 34, 21], [-62, 3, 24, 40, 23], [31, 5, 36, 36, 21], [62, 3, 26, 40, 23]];
   for (const [x, z, w, d, h] of blocks) {
-    const q = rect(w, d, x, z); g.push(prism(q, -2, h, wall), prism(rect(w + 0.4, d + 0.4, x, z), -2, 1.4, grey)); r.push(prism(rect(w + 1.4, d + 1.4, x, z), h + 0.2, h + 7.6, tile, rect(w * 0.55, 1.2, x, z)));
+    const q = rect(w, d, x, z); g.push(prism(q, -8, h, wall), prism(rect(w + 0.4, d + 0.4, x, z), -8, 1.4, grey)); r.push(prism(rect(w + 1.4, d + 1.4, x, z), h + 0.2, h + 7.6, tile, rect(w * 0.55, 1.2, x, z)));
     s.round(q, (l) => { const n = Math.round(l / 4.4); s.row(l, 1.4, n, 2.6, 4.4, { ...o, sill: false, posts: pale }); s.ledge(l, 6.7, 0.35, 0.4, pale); s.row(l, 7.8, n, 2.2, 4, { ...o, posts: pale, sill: false }); s.ledge(l, 12.8, 0.35, 0.4, pale); s.row(l, 14, n, 2.2, 3.8, { ...o, posts: pale, sill: false }); s.ledge(l, 18.8, 0.3, 0.35, pale); s.ledge(l, h, 0.6, 0.9, pale, n * 2); }, x > 0 === (Math.abs(x) > 40) ? [0, 1, 2] : [0, 2, 3]);
     s.face(0, 0); for (const k of [-1, 1]) { s.face(x + k * w * 0.24, z - d / 2 - 0.4); s.stone.put(GABLE, wall, 0, h + 0.4, 0, 5.6, 5, 2.4); s.arch(0, h + 0.7, 1.4, 2.6, { ...o, sill: false }); }
   }
   s.face(0, 0);
-  const mid = rect(29, 32, 0, -6.4); g.push(prism(mid, -2, 34, wall), prism(rect(30, 33, 0, -6.4), 33.2, 34, pale)); r.push(prism(rect(30.4, 33.4, 0, -6.4), 34.2, 53, tile, rect(6, 9, 0, -6.4)), prism(rect(5.6, 8.6, 0, -6.4), 53, 56.4, 0x6b5148, rect(2.4, 5, 0, -6.4)));
+  const mid = rect(29, 32, 0, -6.4); g.push(prism(mid, -8, 34, wall), prism(rect(30, 33, 0, -6.4), 33.2, 34, pale)); r.push(prism(rect(30.4, 33.4, 0, -6.4), 34.2, 53, tile, rect(6, 9, 0, -6.4)), prism(rect(5.6, 8.6, 0, -6.4), 53, 56.4, 0x6b5148, rect(2.4, 5, 0, -6.4)));
   s.round(mid, (l) => { for (const [y, h, n] of [[1.4, 5.2, 5], [8.4, 4.6, 6], [14.8, 4.4, 6], [21, 4.4, 6], [27.2, 4.2, 8]]) { s.row(l * 0.86, y, n, l / n * 0.52, h, { ...o, bars: true }); s.ledge(l, y + h + 0.9, 0.35, 0.45, pale); } s.ledge(l, 33, 0.7, 1.2, pale, 16); for (const u of [-7, 0, 7]) { s.stone.put(GABLE, pale, u, 34.2, 0.6, 4.4, 5, 2); s.arch(u, 34.5, 1.4, 2.6, { ...o, sill: false }); } }); s.face(0, 0);
-  g.push(prism(rect(10, 10, 0, -27), -2, 12.6, wall), prism(rect(10.8, 10.8, 0, -27), 12, 12.8, pale)); s.round(rect(10, 10, 0, -27), (l) => { s.arch(0, 0.2, 4.6, 8, { ...o, sill: false, deep: 0.6 }); s.rail(l, 12.8, pale, 1.1); }, [0, 1, 3]); s.face(0, 0);
-  for (const x of [-15.2, 15.2]) { const q = ngon(3, 8, Math.PI / 8, x, -22.4); g.push(prism(q, -2, 36.6, wall), prism(ngon(3.4, 8, Math.PI / 8, x, -22.4), 36.6, 48, grey, ngon(0.12, 8, Math.PI / 8, x, -22.4)), dye(rod(0.1, 0.04, 2.2, x, 47.6, -22.4, 5), pale)); for (const y of [7, 13.6, 20, 26.4, 32.4, 36.2]) g.push(prism(ngon(3.35, 8, Math.PI / 8, x, -22.4), y, y + 0.45, pale)); s.round(q, () => { for (const y of [9, 15.4, 22, 28, 33.6]) s.arch(0, y, 0.9, 2.8, { ...o, sill: false }); }); s.face(0, 0); }
-  for (const x of [-73.6, 74.4]) s.pin(x, -16.4, 2.2, 0, 26, 35, wall, grey);
+  g.push(prism(rect(10, 10, 0, -27), -8, 12.6, wall), prism(rect(10.8, 10.8, 0, -27), 12, 12.8, pale)); s.round(rect(10, 10, 0, -27), (l) => { s.arch(0, 0.2, 4.6, 8, { ...o, sill: false, deep: 0.6 }); s.rail(l, 12.8, pale, 1.1); }, [0, 1, 3]); s.face(0, 0);
+  for (const x of [-15.2, 15.2]) { const q = ngon(3, 8, Math.PI / 8, x, -22.4); g.push(prism(q, -8, 36.6, wall), prism(ngon(3.4, 8, Math.PI / 8, x, -22.4), 36.6, 48, grey, ngon(0.12, 8, Math.PI / 8, x, -22.4)), dye(rod(0.1, 0.04, 2.2, x, 47.6, -22.4, 5), pale)); for (const y of [7, 13.6, 20, 26.4, 32.4, 36.2]) g.push(prism(ngon(3.35, 8, Math.PI / 8, x, -22.4), y, y + 0.45, pale)); s.round(q, () => { for (const y of [9, 15.4, 22, 28, 33.6]) s.arch(0, y, 0.9, 2.8, { ...o, sill: false }); }); s.face(0, 0); }
+  for (const x of [-73.6, 74.4]) s.pin(x, -16.4, 2.2, -8, 26, 35, wall, grey);
   return s.build('stone', 'tiles');
 }
 
-/** The museum: basalt and yellow stone under a pale dome after the one in Bijapur, set in a ring of small pavilions. */
+/** The museum: basalt and yellow stone under a pale dome after that of Golconda Fort, set in a ring of small pavilions. */
 function museum() {
   const s = new Site(), wall = 0x7e7763, pale = 0xcfb98a, dome = 0xc6c0b1, o: Row = { trim: pale };
   const g = s.stone.more; g.push(prism(rect(78, 19.2, 0, 0.3), -2, 14.6, wall), prism(rect(26, 40, 1.2, 2.6), -2, 20.4, wall), prism(rect(78.4, 19.6, 0, 0.3), -2, 1, 0x5f5a50));
@@ -378,10 +379,10 @@ function townhall() {
   for (const k of [-1, 1]) { const x = k * 36.6; g.push(prism(rect(12.6, 3, x, -21.4), -2, 15.4, white), prism(rect(13.4, 4, x, -21.4), 15.3, 16.2, white)); for (const u of [-4.8, -1.6, 1.6, 4.8]) column(g, x + u, -23.4, 4.8, 9, 0.62, white); g.push(prism(rect(13.2, 2.6, x, -23.4), -1, 4.8, shade), prism(rect(13.2, 2.6, x, -23.4), 13.8, 15.4, white)); }
   // The portico and the flight of steps down to the street.
   g.push(prism(rect(32, 7, 0, -23), -2, 4.9, shade), prism(rect(31, 6.4, 0, -23), 14.4, 16.4, white), prism(rect(32, 7.2, 0, -23), 16.3, 16.8, white)); for (let i = 0; i < 8; i++) column(g, (i - 3.5) * 4, -25, 4.9, 9.5, 0.78, white);
-  s.face(0, -26.5); s.stone.put(GABLE, white, 0, 16.8, 0.3, 32, 4.8, 9); for (const k of [-1, 1]) g.push(dye(bar([k * 16.1, 16.9, -26.6], [0, 21.8, -26.6], 0.3, 0.3, 4), white)); s.dark.box(0x3d3b36, 0, 17.7, 0.24, 14, 0.42, 0.06); s.dark.box(0x3d3b36, 0, 18.5, 0.24, 11, 0.42, 0.06);
-  s.face(0, -20.4); for (let i = 0; i < 7; i++) s.arch((i - 3) * 4, 5, 1.9, 5.2, { ...o, pane: 0x5c6157, bars: true }); s.face(0, 0);
+  s.face(0, -26.5); s.stone.put(GABLE, white, 0, 16.8, 0.3, 32, 4.8, 9); for (const k of [-1, 1]) g.push(dye(bar([k * 16.1, 16.9, -26.6], [0, 21.8, -26.6], 0.3, 0.3, 4), white)); for (const [y, h, words] of [[19, 0.42, [[-5.4, 1.1], [-3.3, 2.5], [-0.4, 2.6], [2.7, 2.6], [6, 1.5]]], [18.3, 0.36, [[-3, 1.7], [-0.6, 2.4], [2.2, 2.3]]], [17.7, 0.32, [[-1, 1.3], [1, 1.3]]]] as const) for (const [x, w] of words) s.dark.box(0x3d3b36, x, y, 0.24, w, h, 0.06);
+  s.face(0, -20.4); for (let i = 0; i < 7; i++) { const u = (i - 3) * 4; s.dark.box(0x6e675a, u, 5, -0.1, 1.9, 4, 0.08); s.stone.box(white, u, 5, -0.16, 0.12, 4, 0.06); s.stone.put(SILL, 0x8f8570, u, 9.5, -0.6, 2.8, 0.9, 1.2); } s.face(0, 0);
   for (let i = 0; i < 28; i++) s.stone.box(i % 2 ? step : 0x9d9587, 0, -1, -26.5 - i * 0.42, 31, 1 + 4.9 - (i + 1) * 0.17, 0.44);
-  for (const k of [-1, 1]) { g.push(prism(rect(1.4, 6, k * 16.2, -29), -1, 5.6, white), prism(rect(1.4, 6, k * 16.2, -35), -1, 2.8, white)); s.dark.box(0x23282a, k * 16.2, 5.6, -29, 0.1, 1, 6); s.dark.box(0x23282a, k * 16.2, 2.8, -35, 0.1, 1, 6); }
+  for (const k of [-1, 1]) { g.push(prism(rect(1.4, 6, k * 16.2, -29), -1, 5.6, white), prism(rect(1.4, 6, k * 16.2, -35), -1, 2.8, white)); for (const [y, z] of [[5.6, -29], [2.8, -35]]) { for (const h of [0.12, 0.92]) s.dark.box(0x23282a, k * 16.2, y + h, z, 0.07, 0.06, 6); for (let i = 0; i <= 20; i++) s.dark.box(0x23282a, k * 16.2, y, z - 3 + i * 0.3, 0.04, 0.95, 0.04); } }
   return s.build('stone', 'slate');
 }
 function column(g: Parts, x: number, z: number, y: number, h: number, r: number, c: number) { g.push(dye(new THREE.CylinderGeometry(r * 0.8, r, h, 14).translate(x, y + h / 2, z), c), dye(new THREE.CylinderGeometry(r * 1.35, r * 0.85, 0.5, 12).translate(x, y + h - 0.2, z), c), prism(rect(r * 2.8, r * 2.8, x, z), y + h, y + h + 0.3, c)); }
@@ -397,7 +398,7 @@ function crawford() {
   for (const [x, z, a] of [[-3, -40.6, 0.526], [-50.6, -36.2, -0.545]] as const) {
     const w = 12, c = Math.cos(a), n = Math.sin(a), f = (u: number, v: number): P2 => [x + u * c - v * n, z + u * n + v * c]; g.push(prism([f(-6, 0), f(6, 0), f(6, 14), f(-6, 14)], -2, 14.4, wall)); r.push(prism([f(-7.2, -2), f(7.2, -2), f(7.2, 15), f(-7.2, 15)], 14.2, 21.4, tile, [f(-0.1, -2), f(0.1, -2), f(0.1, 15), f(-0.1, 15)]));
     s.face(x, z, a); banded(-2.9, 0.2, 4.2, 5.6); banded(2.9, 0.2, 4.2, 5.6); s.stone.box(wood, 0, 6.6, -0.9, w, 0.5, 1.8); for (const u of [-5.4, 0, 5.4]) s.stone.box(pale, u, 5.4, -0.6, 0.6, 1.2, 1.2); for (const [y, h] of [[7.1, 3], [11, 2.6]]) { s.dark.box(0x4d4a40, 0, y, -1.3, w - 0.6, h, 0.1); for (let i = 0; i <= 12; i++) s.stone.box(cream, (i / 12 - 0.5) * (w - 0.6), y, -1.4, 0.14, h, 0.12); s.stone.box(wood, 0, y + h, -1.3, w, 0.6, 0.5); s.rail(w - 0.4, y - 0.1, wood, 1); }
-    s.face(x - (-n) * 0 + n * 1.4, z - c * 1.4, a); s.stone.put(GABLE, cream, 0, 14.4, 0, 13, 6.4, 0.3); s.dark.box(0x4d4a40, 0, 14.8, -0.06, 6.4, 1.9, 0.05); for (let i = -4; i <= 4; i++) s.stone.box(wood, i * 1.35, 14.4, -0.12, 0.16, 6.2 * (1 - Math.abs(i) / 4.9), 0.12);
+    s.face(x - (-n) * 0 + n * 2.1, z - c * 2.1, a); s.stone.put(GABLE, cream, 0, 14.4, 0, 13, 6.4, 0.3); s.dark.box(0x4d4a40, 0, 14.8, -0.06, 6.4, 1.9, 0.05); for (let i = -4; i <= 4; i++) s.stone.box(wood, i * 1.35, 14.4, -0.12, 0.16, 6.2 * (1 - Math.abs(i) / 4.9), 0.12);
     for (const k of [-1, 1]) { const p = f(k * 7.1, -2.2), q = f(0, -2.2); g.push(dye(bar([p[0], 14.2, p[1]], [q[0], 21.5, q[1]], 0.2, 0.2, 4), wood)); } s.face(0, 0);
   }
   // Behind, the market halls with their pointed ends and round windows.
@@ -432,7 +433,7 @@ function gateway() {
     for (const e of [-1, 1]) {
       const x = e * 7.1, z = k * 8.8, q = (r: number) => ngon(r, 8, Math.PI / 8, x, z); g.push(prism(q(2.55), -1, 18.4, c), prism(q(3.1), -1, 1.6, c), prism(q(2.9), 1.6, 2.6, pale), prism(q(2.1), 18, 27, c)); for (const y of [13, 17.8, 22.6]) g.push(prism(q(2.4), y, y + 0.8, pale, q(3.15)), prism(q(3.2), y + 0.8, y + 1.1, c));
       s.round(q(2.1), () => { s.arch(0, 24, 0.6, 1.9, { trim: pale, sill: false }); }); s.face(0, 0);
-      g.push(prism(q(2.6), 26.6, 27, pale)); for (let i = 0; i < 5; i++) g.push(prism(q(2.5 - i * 0.42), 27 + i * 0.62, 27.55 + i * 0.62, shade, q(2.2 - i * 0.42))); g.push(dye(new THREE.SphereGeometry(0.42, 8, 6).translate(x, 30.4, z), shade), dye(rod(0.16, 0.04, 1.2, x, 30.6, z, 6), shade));
+      g.push(prism(q(2.6), 26.6, 27, pale)); [2.5, 2.35, 2.05, 1.55, 0.9].forEach((w, i) => g.push(prism(q(w), 27 + i * 0.62, 27.55 + i * 0.62, shade, q(w - 0.3)))); g.push(dye(new THREE.SphereGeometry(0.42, 8, 6).translate(x, 30.4, z), shade), dye(rod(0.16, 0.04, 1.2, x, 30.6, z, 6), shade));
     }
     s.face(0, k * 9, k < 0 ? 0 : Math.PI);
     // The balcony over the arch rests on brackets; the inscription is above it.
@@ -452,7 +453,7 @@ function gateway() {
   return s.build('ashlar');
 }
 
-/** The Taj of 1903: dark basalt dressed in white, onion domes on the corners, the great red dome over the stairs; and the tower of 1973 beside it. */
+/** The Taj of 1903: dark basalt dressed in white, onion domes on the corners, the great red dome over the stairs; and the tower of 1972 beside it. */
 function taj() {
   const s = new Site(), wall = 0x77736e, white = 0xe6e0d2, red = 0x9d4a3e, tile = 0xa65b49, o: Row = { trim: white, round: true, pane: 0x3a4046 };
   const g = s.stone.more, r = s.roof.more, main: P2[] = [[77, -37.6], [-35.2, -36.8], [-35.2, 26.8], [-8.2, 26.8], [-8.5, -11.2], [49.8, -11.7], [50.2, 37.8], [77.3, 37.6]];
@@ -482,8 +483,8 @@ function taj() {
   s.dome(cx, cz, 8.7, 43.6, 11.6, red, { n: 32, finial: 0.1, into: s.roof, line: [[1, 0], [1.02, 0.14], [0.98, 0.34], [0.86, 0.56], [0.65, 0.77], [0.38, 0.93], [0.2, 1]] }); for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4; g.push(dye(bar([cx + Math.cos(a) * 8.9, 43.8, cz + Math.sin(a) * 8.9], [cx + Math.cos(a) * 7.6, 50, cz + Math.sin(a) * 7.6], 0.18, 0.16, 4), 0x7d3c33), dye(bar([cx + Math.cos(a) * 7.6, 50, cz + Math.sin(a) * 7.6], [cx + Math.cos(a) * 2, 55, cz + Math.sin(a) * 2], 0.16, 0.12, 4), 0x7d3c33)); }
   g.push(prism(ngon(2.3, 8, 0, cx, cz), 54.8, 55.6, white), prism(ngon(2.2, 8, 0, cx, cz), 59, 59.6, white)); for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4; g.push(dye(rod(0.2, 0.18, 3.5, cx + Math.cos(a) * 1.75, 55.6, cz + Math.sin(a) * 1.75, 5), white)); } s.dome(cx, cz, 1.8, 59.6, 2.6, red, { n: 14, finial: 0.1, into: s.roof, line: BULB }); g.push(dye(rod(0.2, 0.04, 2.6, cx, 62, cz, 6), white));
   // The tower: a grid of small pointed arches.
-  const conc = 0xd6d2c6, T = rect(32.6, 27.6, -60.4, 13.2), low = rect(30, 33, -58, -17); g.push(prism(low, -2, 7, 0xb9ab90), prism(rect(31, 34, -58, -17), 7, 7.8, conc), prism(T, -2, 72, conc), prism(rect(34, 29, -60.4, 13.2), 72.4, 73.4, conc), prism(rect(30, 25, -60.4, 13.2), 73, 76, conc));
-  s.round(T, (l) => { const n = Math.round(l / 4.6); for (let f = 0; f < 19; f++) { const y = 9 + f * 3.3; s.stone.put(SILL, conc, 0, y - 0.3, -0.35, l, 0.35, 0.7); for (let i = 0; i < n; i++) (((i * 7 + f * 5) % 4) ? s.dark : s.lit).put(PANE[0], 0x31373c, ((i + 0.5) / n - 0.5) * l, y + 0.8, -0.05, l / n * 0.8, 2, 1); s.stone.put(SILL, conc, 0, y + 0.35, -0.6, l, 0.7, 0.2); } for (let i = 0; i <= n; i++) s.stone.put(RELIEF, conc, (i / n - 0.5) * l, 40, -0.35, 0.5, 64, 0.7); s.dark.box(0x2f3a42, 0, 70, -0.1, l * 0.96, 2, 0.1); }); s.round(low, (l) => s.row(l, 0.8, Math.round(l / 5), 3.4, 4.8, { trim: conc, sill: false, pane: 0x3a3f42 }), [0, 1, 3]); s.face(0, 0);
+  const conc = 0xd6d2c6, T = rect(32.6, 27.6, -60.4, 13.2), low = rect(30, 33, -58, -17); g.push(prism(low, -2, 7, 0xb9ab90), prism(rect(31, 34, -58, -17), 7, 7.8, conc), prism(T, -2, 72, conc), prism(rect(36, 31, -60.4, 13.2), 66, 74, conc, rect(37, 32, -60.4, 13.2)));
+  s.round(T, (l) => { const n = Math.round(l / 4.6); for (let f = 0; f < 19; f++) { const y = 9 + f * 3.3; s.stone.put(SILL, conc, 0, y - 0.3, -0.35, l, 0.35, 0.7); for (let i = 0; i < n; i++) (((i * 7 + f * 5) % 4) ? s.dark : s.lit).put(PANE[0], 0x31373c, ((i + 0.5) / n - 0.5) * l, y + 0.8, -0.05, l / n * 0.8, 2, 1); s.stone.put(SILL, conc, 0, y + 0.35, -0.6, l, 0.7, 0.2); } for (let i = 0; i <= n; i++) s.stone.put(RELIEF, conc, (i / n - 0.5) * l, 40, -0.35, 0.5, 64, 0.7); s.dark.box(0x2f3a42, 0, 70, -0.1, l * 0.96, 2, 0.1); }); s.round(rect(36.6, 31.6, -60.4, 13.2), (l) => { const n = Math.round(l / 2.6); s.row(l * 0.96, 67, n, 1.7, 4.4, { trim: 0xe6e0d2, pane: 0x2f5f9a, sill: false }); for (let i = 0; i <= n * 2; i++) s.stone.box(0xe6e0d2, (i / n / 2 - 0.5) * l, 73.8, -0.3, 0.3, 2.6, 0.3); s.stone.box(0xe6e0d2, 0, 75.4, -0.3, l, 0.25, 0.2); }); s.round(low, (l) => s.row(l, 0.8, Math.round(l / 5), 3.4, 4.8, { trim: conc, sill: false, pane: 0x3a3f42 }), [0, 1, 3]); s.face(0, 0);
   return s.build('stone', 'tiles', 0xffc37a);
 }
 
@@ -520,7 +521,7 @@ function hajiali() {
   g.push(prism([[18, -40], [27, -35.4], [24, -29.5], [15, -34]], 8.4, 11.4, white));
   // The gate.
   const gx = 34.6, gz = -35, ga = Math.atan2(14.8, 27.4), c = Math.cos(ga), n = Math.sin(ga), at = (u: number, v: number): P2 => [gx + u * c - v * n, gz + u * n + v * c];
-  s.face(gx, gz, ga); s.stone.box(warm, 0, 11.2, 0, 9, 3.4, 2.6); for (const k of [-1, 1]) s.stone.box(warm, k * 3.7, 1, 0, 1.8, 10.4, 2.6); s.stone.put(HOOD[1], white, 0, 1, -0.9, 5.2, 9.4, 0.7); s.stone.put(GABLE, warm, 0, 8, 1, 0.01, 0.01, 0.01); s.stone.box(white, 0, 12, -1.4, 6.4, 1.4, 0.15); for (let i = 0; i < 9; i++) s.dark.box(0x4f6b52, (i - 4) * 0.6, 12.4, -1.5, 0.36, 0.55, 0.04); s.stone.box(warm, 0, 14.4, 0, 9.6, 0.5, 3);
+  s.face(gx, gz, ga); s.stone.box(warm, 0, 11.2, 0, 9, 3.4, 2.6); for (const k of [-1, 1]) s.stone.box(warm, k * 3.7, 1, 0, 1.8, 10.4, 2.6); s.stone.put(HOOD[1], white, 0, 1, -0.9, 5.2, 9.4, 0.7); s.stone.box(white, 0, 12, -1.4, 6.4, 1.4, 0.15); for (let i = 0; i < 9; i++) s.dark.box(0x4f6b52, (i - 4) * 0.6, 12.4, -1.5, 0.36, 0.55, 0.04); s.stone.box(warm, 0, 14.4, 0, 9.6, 0.5, 3);
   for (let i = 0; i < 9; i++) s.stone.box(warm, 0, 0, -1.6 - i * 0.42, 7, 2.9 - i * 0.3, 0.44); s.face(0, 0);
   for (const k of [-1, 1]) { const p = at(k * 5.2, 0); g.push(prism(ngon(1.15, 8, 0, ...p), 0, 14.6, warm)); for (const y of [4, 8, 12, 14.4]) g.push(prism(ngon(1.35, 8, 0, ...p), y, y + 0.35, white)); pavilion(p[0], p[1], 14.8, 0.85); } pavilion(gx, gz, 14.9, 1.35);
   // The tomb and the mosque.
@@ -565,8 +566,8 @@ function mountmary() {
   s.arch(0, 0.2, 2.2, 4, { ...o, deep: 0.6, sill: false }); s.stone.put(GABLE, white, 0, 4.2, -0.4, 3.6, 2.6, 0.6); s.rose(0, 4.7, 0.4, wall, blue); for (const u of [-2.3, 2.3]) s.arch(u, 4.9, 1.1, 3, { ...o, bars: true }); s.arch(0, 6.3, 0.7, 1.8, o); g.push(dye(rod(0.09, 0.09, 1.7, -1.1, 13.8, -31, 5), white)); s.stone.box(white, 0, 14.7, 0, 0.9, 0.16, 0.16);
   for (const x of [-7.5, 5.3]) {
     const z = -28.6, sq = rect(5, 5, x, z); g.push(prism(sq, -3, 17, wall)); for (const e of [-1, 1]) for (const k of [-1, 1]) { g.push(prism(rect(0.9, 0.9, x + e * 2.4, z + k * 2.4), -3, 17.2, white)); s.pin(x + e * 2.4, z + k * 2.4, 0.5, 16.6, 19, 21, white, white, 6); }
-    s.round(sq, (l) => { s.arch(0, 0.9, 2, 3.8, { ...o, bars: true, deep: 0.4 }); s.stone.box(white, 0, 5.2, -0.2, l, 0.35, 0.5); s.arch(0, 5.8, 2, 3.8, { ...o, bars: true, deep: 0.4 }); s.ledge(l, 10, 0.4, 0.5, white, 9); s.row(l * 0.62, 11.2, 2, 1.1, 4, { ...o, deep: 0.4 }); s.stone.put(HOOD[0], white, 0, 10.6, 0, 3.3, 5.2, 0.3); s.ledge(l, 16.2, 0.8, 0.5, white, 9); s.rail(l, 17, white, 1.1); }); s.face(0, 0);
-    const q = (k: number) => ngon(k, 8, Math.PI / 8, x, z); g.push(prism(q(2.1), 17, 19.2, white), prism(q(2.05), 19.2, 26.4, white, q(0.14))); for (const y of [20.4, 21.8, 23.2]) g.push(prism(q(2.05 * (26.4 - y) / 7.2 + 0.16), y, y + 0.18, 0xcfc8b8)); g.push(dye(rod(0.09, 0.09, 1.9, x, 26.2, z, 5), white)); s.face(x, z); s.stone.box(white, 0, 27.2, 0, 1, 0.16, 0.16); s.face(0, 0);
+    s.round(sq, (l) => { s.arch(0, 0.9, 2, 3.8, { ...o, bars: true, deep: 0.4 }); s.stone.box(white, 0, 5.2, -0.2, l, 0.35, 0.5); s.arch(0, 5.8, 2, 3.8, { ...o, bars: true, deep: 0.4 }); s.ledge(l, 10, 0.4, 0.5, white, 9); s.row(l * 0.62, 11.2, 3, 0.74, 4, { ...o, deep: 0.4 }); s.stone.put(HOOD[0], white, 0, 10.6, 0, 3.3, 5.2, 0.3); s.ledge(l, 16.2, 0.8, 0.5, white, 9); s.rail(l, 17, white, 1.1); }); s.face(0, 0);
+    const q = (k: number) => ngon(k, 8, Math.PI / 8, x, z); g.push(prism(q(2.1), 17, 19.2, white), prism(q(2.05), 19.2, 26.4, white, q(0.14))); g.push(dye(rod(0.09, 0.09, 1.9, x, 26.2, z, 5), white)); s.face(x, z); s.stone.box(white, 0, 27.2, 0, 1, 0.16, 0.16); s.face(0, 0);
   }
   for (let i = 0; i < 9; i++) g.push(prism(rect(19 + i * 0.5, 0.42, -1, -31.8 - i * 0.42), -3, -i * 0.17, 0x9a9184));
   // The shrine. Two flights rise along a curve to the platform with the turret.

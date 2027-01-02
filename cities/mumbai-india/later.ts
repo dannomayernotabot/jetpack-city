@@ -20,12 +20,12 @@ export default [
     body: [rect(12.8, 12.8), rect(47.4, 22, 7.2, 17.6), rect(46, 21, -86.6, 17.8)],
   }, {
     name: 'Bombay High Court', near: 1800, lat: 18.931116, lon: 72.830371, look: 279, clear: 16,
-    body: [rect(150, 36, 0, 5), rect(30, 32, 0, -6.4), rect(10, 10, 0, -27)],
+    body: [rect(150, 36, 0, 5), rect(24, 40, -62, 3), rect(26, 40, 62, 3), rect(30, 32, 0, -6.4), rect(10, 10, 0, -27), ...[-1, 1].flatMap((k) => [rect(6, 6, k * 15.2, -22.4), rect(4.4, 4.4, k * 74, -16.4)])],
   }, {
     name: 'Chhatrapati Shivaji Maharaj Vastu Sangrahalaya', near: 1500, lat: 18.926881, lon: 72.832657, look: 219, clear: 9,
     body: [rect(80, 20, 0, 0.3), rect(29, 43, 1.2, 2.6), rect(10.4, 9, -0.4, -22)], frontage: { width: 0, noParking: 0, free: [[0, -34, 8], [0, -46, 9], [0, -58, 9]] },
   }, {
-    name: 'Flora Fountain', near: 700, lat: 18.932491, lon: 72.831501, look: 219, clear: 6, body: [Array.from({ length: 16 }, (_, i): [number, number] => [8.7 * Math.cos(i * Math.PI / 8), 8.7 * Math.sin(i * Math.PI / 8)])],
+    name: 'Flora Fountain', near: 700, lat: 18.932491, lon: 72.831501, look: 219, clear: 6, spots: [[-19, -13, 10], [-14, -21, 6]], body: [Array.from({ length: 16 }, (_, i): [number, number] => [8.7 * Math.cos(i * Math.PI / 8), 8.7 * Math.sin(i * Math.PI / 8)])],
     frontage: { width: 0, noParking: 0, free: [[0, 0, 13]] },
   }, {
     name: 'Asiatic Society Town Hall', near: 1200, lat: 18.931828, lon: 72.836157, look: 279, clear: 12, body: [rect(87, 37, 0, -3), rect(34, 14, 0, -31.5), rect(13, 6, -36.6, -22), rect(13, 6, 36.6, -22)],
@@ -43,7 +43,7 @@ export default [
   }, {
     name: 'Bandra–Worli Sea Link', near: 5200, high: true, lat: 19.0353, lon: 72.81694, look: 104,
   }, {
-    name: 'Haji Ali Dargah', near: 2200, lat: 18.982814, lon: 72.808988, look: 160, clear: 30, spots: [[13, -6, 12], [-6, 17, 9], [20, 4, 9]],
+    name: 'Haji Ali Dargah', near: 2200, lat: 18.982814, lon: 72.808988, look: 160, clear: 30, spots: [[13, -6, 12], [-6, 17, 9], [20, 4, 9]], frontage: { width: 0, noParking: 0, free: [[39, -44, 9]] },
     body: [[[26, 40], [55, -24], [45, -29], [39.5, -32], [37, -26], [31, -29], [29, -38], [18, -44], [-1, -54], [-31, 27], [4, 39]]],
   }, {
     name: 'Siddhivinayak Temple', near: 1600, lat: 19.016876, lon: 72.830402, look: 234, clear: 12, spots: [[6, -23, 16]], body: [rect(24, 18)],
