@@ -119,9 +119,11 @@ export async function planBridges(tx: number, ty: number, unit: number, tiles: M
   const found = [...seeds, ...bridges.filter((w) => !seeds.includes(w))];
   let ways = connected(found, seeds.length);
   // Follows whatever hangs together with these bridges, so that the tiles on both sides of an edge see the same ones. An elevated railway runs through half a city; its height depends only on what is near.
+  // So does the height of a road. Following a bridge 22 km across a bay, one tile after another, kept the first street waiting.
+  const near = (o: string) => o.split('/').every((v, i) => Math.abs(+v - (i ? ty : tx)) <= 2);
   for (let go = 0; go < 14; go++) {
     const next = new Set<string>();
-    for (const w of ways) if (!w.metro) for (const i of [0, w.p.length - 2]) for (const o of touching(w.p[i], w.p[i + 1])) if (!seen.has(o)) next.add(o);
+    for (const w of ways) if (!w.metro) for (const i of [0, w.p.length - 2]) for (const o of touching(w.p[i], w.p[i + 1])) if (!seen.has(o) && near(o)) next.add(o);
     if (!next.size || seen.size > 30) break;
     found.push(...(await Promise.all([...next].map(async (o) => { seen.add(o); const [x, y] = o.split('/').map(Number), t = await optional(tiles.get(14, x, y)); if (t === undefined) lost.add(o); return t ? sheetOf(t, x, y, unit, pathsBelow, under).bridges.filter(keep) : []; }))).flat());
     ways = connected(found, seeds.length);

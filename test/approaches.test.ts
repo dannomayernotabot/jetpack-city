@@ -153,3 +153,14 @@ it('carries both mapped and inferred spans over a short street tunnel', async ()
   for (const w of spans) expect(Math.min(...w.y!)).toBeGreaterThan(4);
   expect(plan.tracks?.filter(w => w.p[1] < 1000 && w.p[3] > 1000).map(w => w.p[0])).toEqual([1200, 1000]);
 });
+
+it('follows a bridge over a wide bay no further than two tiles', async () => {
+  const p = [0, 1000, EXT, 1000], asked: string[] = [];
+  const feature = () => ({ type: 2, properties: { class: 'motorway', brunnel: 'bridge', layer: 1 }, loadGeometry: () => [[{ x: p[0], y: p[1] }, { x: p[2], y: p[3] }]] });
+  const sea = () => ({ layers: { transportation: { extent: EXT, length: 1, feature } } }) as unknown as VectorTile;
+  const tiles = { get: async (_z: number, x: number, y: number) => { asked.push(`${x}/${y}`); return sea(); } } as unknown as MapTiles;
+  const elev = { need: async () => true, at: () => 0 } as unknown as Elevation;
+  const plan = await planBridges(50, 50, 0.5, tiles, elev, Array.from({ length: 9 }, (_, n) => n > 2 && n < 6 ? sea() : null), [], () => {});
+  expect(asked.sort()).toEqual(['48/50', '52/50']);
+  expect(plan.ways).toHaveLength(1);
+});
