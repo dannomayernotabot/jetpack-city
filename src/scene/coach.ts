@@ -49,7 +49,9 @@ function build(s: Section, fine: boolean): THREE.BufferGeometry {
 
 const LOOKS = /* glsl */ `
 varying vec3 vAt, vRay, vGo; varying float vPart, vFace; uniform vec4 uBox, uDoors, uWheels; uniform vec2 uEnds, uCaps, uSignSize; uniform float uStyle; uniform sampler2D uSign;
-float in_(float x, float a, float b) { float w = max(fwidth(x), .002); return smoothstep(a - w, a + w, x) * (1. - smoothstep(b - w, b + w, x)); }
+uniform vec4 uBand, uBay; uniform vec2 uGlassy;
+// Direct3D compiles each of these anew at every call, so what several kinds of vehicles have is drawn once, with their own measures.
+float in_(float x, float a, float b) { float w = max(fwidth(x), .002); vec2 k = smoothstep(vec2(a, b) - w, vec2(a, b) + w, vec2(x)); return k.x * (1. - k.y); }
 float line_(float x, float a, float r) { float w = max(fwidth(x), .002); return 1. - smoothstep(r - w * .5, r + w, abs(x - a)); }
 /** The room behind the windows: seats, some people on them, and the windows of the other side. */
 vec3 room_(vec3 o, vec3 d, float lit) {
@@ -74,35 +76,38 @@ const PAINT = /* glsl */ `
   float sRough = .5, sMetal = 0., pane = 0., lack = 0.; vec3 sGlow = vec3(0.), c = vColor.rgb, p = vAt; float W = uBox.x, away = length(vViewPosition), lit = uNight, side = step(W - .06, abs(p.x)), nose = uCaps.x * (1. - smoothstep(uBox.w * .6, uBox.w * .6 + .03, vFace)), tail = uCaps.y * smoothstep(uEnds.y - .1, uEnds.y - .06, p.z), row = floor(vGo.z), brake = step(.5, mod(vGo.y, 2.)), blink = floor(vGo.y * .5) - 1.;
   float mud = (1. - smoothstep(.25, .75, p.y)) * (.4 + .6 * vnoise(p.zy * 5. + p.x));
   if (vPart < .5 || vPart > 4.5) {
-    float arch = 0.; for (int i = 0; i < 4; i++) if (uWheels[i] > -50.) arch = max(arch, 1. - smoothstep(uBox.y * 1.2, uBox.y * 1.2 + .015, length(vec2(p.z - uWheels[i], p.y - uBox.y)))); arch *= step(W * .8, abs(p.x));
-    float y0 = 1.18, y1 = 2.42, door = 0., frame = 0., right = step(0., p.x);
+    // Of the wheels and the doors only the nearest can be here.
+    vec4 hub_ = abs(p.z - uWheels), gate = abs(p.z - uDoors); float arch = step(W * .8, abs(p.x)) * (1. - smoothstep(uBox.y * 1.2, uBox.y * 1.2 + .015, length(vec2(min(min(hub_.x, hub_.y), min(hub_.z, hub_.w)), p.y - uBox.y))));
+    float right = step(0., p.x), x = abs(p.x), along = p.z - uEnds.x, bay = fract((along - uBay.x) / uBay.y);
+    // The dark band, the panes in it and the posts between them. uBand: how high both are, uBay: where the first post stands, how far apart they are and where the glass of each begins and ends.
+    float band = in_(p.y, uBand.x, uBand.y), panes = in_(p.y, uBand.z, uBand.w) * in_(uStyle < 2.5 ? bay : uStyle < 4.5 ? p.z : along, uBay.z, uBay.w);
     lack = 1.;
     if (uStyle < .5) { // King County's buses: one colour, a yellow wave that rises to the front, and a dark band with the windows.
-      bool rapid = c.r > c.b * 3.; vec3 warm = rapid ? vec3(.55, .33, .06) : vec3(.86, .55, .03); float z = p.z - uEnds.x, wave = .62 + 1.55 * exp(-max(z, 0.) * .42) * uCaps.x + .03 * sin(z * .7), w = max(fwidth(p.y), .004);
+      bool rapid = c.r > c.b * 3.; vec3 warm = rapid ? vec3(.55, .33, .06) : vec3(.86, .55, .03); float wave = .62 + 1.55 * exp(-max(along, 0.) * .42) * uCaps.x + .03 * sin(along * .7), w = max(fwidth(p.y), .004);
       vec3 low = rapid ? vec3(.09, .09, .1) : c * .3 + vec3(.004, .008, .02); c = mix(c, low, (1. - smoothstep(wave + .1 - w, wave + .11, p.y))); c = mix(c, warm, (1. - smoothstep(wave + .1, wave + .1 + w, p.y)) * smoothstep(wave - .02 - w, wave - .02, p.y) + nose * step(p.y, .98) * .9 * (1. - step(p.y, .42)));
       if (rapid) c = mix(c, warm, in_(p.y, 2.56, 2.66));
-      float band = in_(p.y, y0 - .06, y1 + .12) * side * smoothstep(uEnds.x + .5, uEnds.x + .52, p.z) * (1. - uCaps.y * smoothstep(uEnds.y - .9, uEnds.y - .88, p.z)); c = mix(c, vec3(.012), band); lack = mix(lack, .7, band);
-      float g = fract((p.z - uEnds.x - .25) / 1.46); pane = band * in_(p.y, y0, y1) * in_(g, .035, .965) * (1. - line_(p.y, y1 - .42, .012));
+      band *= side * smoothstep(uEnds.x + .5, uEnds.x + .52, p.z) * (1. - uCaps.y * smoothstep(uEnds.y - .9, uEnds.y - .88, p.z)); c = mix(c, vec3(.012), band); lack = mix(lack, .7, band);
+      pane = band * panes * (1. - line_(p.y, 2., .012));
     } else if (uStyle < 1.5) { // A streetcar: its colour, a dark band all around, and a pale skirt.
-      float band = in_(p.y, 1.05, 2.72); c = mix(c, vec3(.5, .5, .49), (1. - smoothstep(.55, .56, p.y))); c = mix(c, vec3(.012), band * max(side, max(nose, tail))); y0 = 1.12; y1 = 2.55; float g = fract((p.z - uEnds.x) / 1.62); pane = band * side * in_(p.y, y0, y1) * in_(g, .03, .97) * smoothstep(uEnds.x + .7 * uCaps.x, uEnds.x + .72 * uCaps.x, p.z) * (1. - uCaps.y * smoothstep(uEnds.y - .72, uEnds.y - .7, p.z));
+      c = mix(c, vec3(.5, .5, .49), (1. - smoothstep(.55, .56, p.y))); c = mix(c, vec3(.012), band * max(side, max(nose, tail))); pane = band * side * panes * smoothstep(uEnds.x + .7 * uCaps.x, uEnds.x + .72 * uCaps.x, p.z) * (1. - uCaps.y * smoothstep(uEnds.y - .72, uEnds.y - .7, p.z));
     } else if (uStyle < 2.5) { // A train: white, with a wave in blue and green under the windows.
-      float w1 = .82 + .1 * sin(p.z * .55 + 1.), w2 = .66 + .13 * sin(p.z * .42); c = vec3(.72, .73, .72); c = mix(c, vec3(.02, .13, .33), (1. - smoothstep(w1, w1 + .01, p.y))); c = mix(c, vec3(.03, .33, .3), (1. - smoothstep(w2, w2 + .01, p.y))); c = mix(c, vec3(.3), (1. - smoothstep(.49, .5, p.y))); y0 = 1.32; y1 = 2.5;
-      float band = in_(p.y, 1.24, 2.6) * max(side, max(nose, tail)); c = mix(c, vec3(.012), band); float g = fract((p.z - uEnds.x) / 1.75); pane = band * side * in_(p.y, y0, y1) * in_(g, .05, .95) * smoothstep(uEnds.x + uCaps.x, uEnds.x + .02 + uCaps.x, p.z) * (1. - uCaps.y * smoothstep(uEnds.y - 1., uEnds.y - .98, p.z));
+      float w1 = .82 + .1 * sin(p.z * .55 + 1.), w2 = .66 + .13 * sin(p.z * .42); c = vec3(.72, .73, .72); c = mix(c, vec3(.02, .13, .33), (1. - smoothstep(w1, w1 + .01, p.y))); c = mix(c, vec3(.03, .33, .3), (1. - smoothstep(w2, w2 + .01, p.y))); c = mix(c, vec3(.3), (1. - smoothstep(.49, .5, p.y)));
+      band *= max(side, max(nose, tail)); c = mix(c, vec3(.012), band); pane = band * side * panes * smoothstep(uEnds.x + uCaps.x, uEnds.x + .02 + uCaps.x, p.z) * (1. - uCaps.y * smoothstep(uEnds.y - 1., uEnds.y - .98, p.z));
     } else if (uStyle < 3.5) { // A delivery van: only the cab has windows, and seams show the doors.
-      float end = uEnds.x + uDoors.z; pane = side * smoothstep(uBox.w + .08, uBox.w + .1, vFace) * in_(p.y, uDoors.x + .05, uDoors.y - .05) * (1. - smoothstep(end - .13, end - .12, p.z)); float seam = side * step(.5, p.y) * step(p.y, uBox.z - .2) * max(max(line_(p.z, end, .006), line_(p.z, end - 1.12, .006) * step(p.y, uDoors.x)), right * max(line_(p.z, end + 1.2, .006), line_(p.y, 1.28, .005) * step(end, p.z))); c *= 1. - .75 * seam;
+      float end = uEnds.x + uDoors.z; pane = side * smoothstep(uBox.w + .08, uBox.w + .1, vFace) * band * (1. - smoothstep(end - .13, end - .12, p.z)); float seam = side * step(.5, p.y) * step(p.y, uBox.z - .2) * max(max(line_(p.z, end, .006), line_(p.z, end - 1.12, .006) * step(p.y, uDoors.x)), right * max(line_(p.z, end + 1.2, .006), line_(p.y, 1.28, .005) * step(end, p.z))); c *= 1. - .75 * seam;
       c = mix(c, vec3(.02), max(step(p.y, .52), nose * in_(p.y, .62, .9) * step(abs(p.x), W - .56))); lack = mix(1., .1, step(p.y, .52)); if (tail > .5) { c *= 1. - .8 * line_(p.x, 0., .006); pane = max(pane, in_(abs(p.x), .12, .72) * in_(p.y, 1.42, 2.0)); }
     } else if (uStyle < 4.5) { // A garbage truck: ribs along the body, stripes at the back.
-      float box_ = smoothstep(uEnds.x + 2.2, uEnds.x + 2.22, p.z); c *= 1. - box_ * side * .4 * smoothstep(.36, .5, abs(fract(p.z / .62) - .5)); pane = (1. - box_) * side * in_(p.y, 1.55, 2.4) * in_(p.z, uEnds.x + .55, uEnds.x + 1.6); c = mix(c, vec3(.03), (1. - box_) * step(p.y, .75)); if (tail > .5) c = mix(c, mix(vec3(.6, .02, .01), vec3(.75), step(.5, fract((p.x + p.y) * 2.2))), in_(p.y, .7, 1.0)); mud = max(mud, .5 * vnoise(p.zy * 3.));
+      float box_ = smoothstep(uEnds.x + 2.2, uEnds.x + 2.22, p.z); c *= 1. - box_ * side * .4 * smoothstep(.36, .5, abs(fract(p.z / .62) - .5)); pane = (1. - box_) * side * panes; c = mix(c, vec3(.03), (1. - box_) * step(p.y, .75)); if (tail > .5) c = mix(c, mix(vec3(.6, .02, .01), vec3(.75), step(.5, fract((p.x + p.y) * 2.2))), in_(p.y, .7, 1.0)); mud = max(mud, .5 * vnoise(p.zy * 3.));
     } else if (uStyle > 5.5) { // The trailer of a lorry: white sheets with seams, a rail below, red and white marks, and two doors at the back.
       float z = p.z - uEnds.x, rail = 1. - smoothstep(uBox.y * 2. + .3, uBox.y * 2. + .31, p.y); c = mix(c, vec3(.7, .71, .7), .88); c *= 1. - side * .35 * line_(fract(z / 1.22), .5, .004); c = mix(c, vec3(.32, .33, .34), rail);
       c = mix(c, mix(vec3(.6, .02, .015), vec3(.75), step(.5, fract(z / .9))), rail * side * step(.5, fract(z / 1.8)) * in_(p.y, uBox.y * 2. + .14, uBox.y * 2. + .2)); if (tail > .5) c *= 1. - .8 * max(line_(p.x, 0., .008), max(line_(abs(p.x), .42, .014), line_(abs(p.x), .84, .014)) * step(.5, 1. - rail)); lack *= .5;
     } else { // A food truck: a wide hatch on the side of the kerb, with light behind it, and a painted belt.
-      float z = p.z - uEnds.x; c = mix(c, vec3(.78, .74, .62), in_(p.y + .05 * sin(z * 2.3), .95, 1.12)); c = mix(c, vec3(.05), step(p.y, .5)); pane = side * in_(z, .75, 1.65) * in_(p.y, 1.45, 2.15); float hatch = right * side * in_(z, 2.5, 5.) * in_(p.y, 1.35, 2.3); float back = .5 + .5 * vnoise(vec2(z * 6., p.y * 9.)); vec3 shelf_ = mix(vec3(.5, .33, .17), vec3(.62, .6, .55), step(1.75, p.y)) * back; c = mix(c, shelf_ * .5, hatch); sGlow += shelf_ * hatch * (.5 + uNight * .8); lack *= 1. - hatch;
+      float z = p.z - uEnds.x; c = mix(c, vec3(.78, .74, .62), in_(p.y + .05 * sin(z * 2.3), .95, 1.12)); c = mix(c, vec3(.05), step(p.y, .5)); pane = side * panes; float hatch = right * side * in_(z, 2.5, 5.) * in_(p.y, 1.35, 2.3); float back = .5 + .5 * vnoise(vec2(z * 6., p.y * 9.)); vec3 shelf_ = mix(vec3(.5, .33, .17), vec3(.62, .6, .55), step(1.75, p.y)) * back; c = mix(c, shelf_ * .5, hatch); sGlow += shelf_ * hatch * (.5 + uNight * .8); lack *= 1. - hatch;
     }
     // Doors: tall panes with a dark frame, on the side of the kerb. Trams and trains have them on both sides.
-    if (uStyle < 2.5) for (int i = 0; i < 4; i++) if (uDoors[i] > -50. && (right > .5 || uStyle > .5)) { float q = p.z - uDoors[i], h = .66; float d = side * in_(q, -h, h) * in_(p.y, .36, 2.5), leaf = abs(q) - h * .5; door = max(door, d); c = mix(c, vec3(.02), d); pane = mix(pane, in_(leaf, -h * .5 + .05, h * .5 - .05) * in_(abs(q), .05, h - .05) * in_(p.y, .52, 2.36), d); frame = d; }
+    if (uStyle < 2.5 && max(right, uStyle) > .5) { float q = min(min(gate.x, gate.y), min(gate.z, gate.w)), h = .66, d = side * in_(q, -h, h) * in_(p.y, .36, 2.5); c = mix(c, vec3(.02), d); pane = mix(pane, in_(q - h * .5, -h * .5 + .05, h * .5 - .05) * in_(q, .05, h - .05) * in_(p.y, .52, 2.36), d); }
     // The face, with a wide windscreen; the back of a bus has none.
-    float x = abs(p.x), glass = nose * in_(p.y, uStyle > 2.5 ? uDoors.x : uStyle > .5 ? 1.12 : 1.08, uStyle > 2.5 ? uDoors.y : 2.5) * step(x, W - .1); if (uStyle > .5 && uStyle < 2.5) glass = max(glass, tail * in_(p.y, 1.12, 2.5) * step(x, W - .16)); if (glass > .01) { c = mix(c, vec3(.012), glass); pane = max(pane, glass * (1. - line_(p.x, 0., .012) * step(uStyle, .5))); }
+    float glass = in_(p.y, uGlassy.x, uGlassy.y) * max(nose * step(x, W - .1), uStyle > .5 && uStyle < 2.5 ? tail * step(x, W - .16) : 0.); if (glass > .01) { c = mix(c, vec3(.012), glass); pane = max(pane, glass * (1. - line_(p.x, 0., .012) * step(uStyle, .5))); }
     c = mix(c, vec3(.01), arch); lack *= 1. - arch; pane *= 1. - arch;
     if (uStyle < 2.5) { // Where it goes, in amber letters.
       vec2 at = vec2((.82 - p.x) / 1.64, (p.y - 2.58) / .24); float sign_ = nose * step(abs(at.x - .5), .54) * step(abs(at.y - .5), .62); vec3 amber = vec3(3.4, 1.35, .1); c = mix(c, vec3(.008), sign_); sGlow += amber * sign_ * led_(at, row, 0., 1.);
@@ -112,13 +117,21 @@ const PAINT = /* glsl */ `
     c = mix(c, vec3(.6), head); sGlow += head * vec3(1., .95, .86) * (.9 + 4.5 * uNight); c = mix(c, vec3(.25, .01, .008), rear); sGlow += rear * vec3(1., .03, .01) * (.25 + 1.2 * uNight + 3.4 * brake); sGlow = mix(sGlow, vec3(3.2, .95, .04), max(rear * step(1.1, p.y), head * step(x, W - .38)) * turn_);
     if (nose > .5 && uStyle < .5) c = mix(c, vec3(.02), in_(p.y, .3, .46));
     sMetal = .2 * lack * (1. - pane); sRough = mix(.5, .22, lack); if (vPart > 4.5) pane = 0.;
-    if (pane > .01) c = mix(c, away < 45. ? room_(p, normalize(vRay), lit) * vec3(.7, .74, .72) : mix(vec3(.02, .022, .025), vec3(.5, .44, .34), lit * .7), pane * (1. - glass * .6)); if (pane > .01 && away < 90.) sGlow += pane * (1. - glass * .8) * lit * vec3(.75, .68, .55) * (away < 45. ? room_(p, normalize(vRay), lit) : vec3(.3));
+    if (pane > .01) {
+      bool close_ = away < 45.; vec3 inside_ = close_ ? room_(p, normalize(vRay), lit) : vec3(.3);
+      c = mix(c, close_ ? inside_ * vec3(.7, .74, .72) : mix(vec3(.02, .022, .025), vec3(.5, .44, .34), lit * .7), pane * (1. - glass * .6)); if (away < 90.) sGlow += pane * (1. - glass * .8) * lit * vec3(.75, .68, .55) * inside_;
+    }
     sRough = mix(sRough, .05, pane); lack = max(lack, .2) * (1. - pane) * (1. - mud * .6); c = mix(c, vec3(.13, .12, .105), mud * .4 * (1. - pane)); sRough += mud * .3 * (1. - pane);
   } else if (vPart < 1.5) { c = vec3(.016) * (.7 + .6 * step(.5, fract(p.z * 7.))); sRough = .85; }
   else if (vPart < 2.5) { c = vec3(.3, .31, .32); sRough = .5; sMetal = .4; }
   else if (vPart < 3.5) { c = vec3(.017); sRough = .9; } else { c = uStyle < 2.5 ? vec3(.42) : vec3(.2); float a = atan(p.y - uBox.y, 1.); c *= .8 + .2 * sin(a * 20.); sRough = .4; sMetal = .6; }
   diffuseColor.rgb = c;`;
 const SHINE = /* glsl */ `if (lack + pane > .01) { vec3 vw = normalize(vViewPosition), rw = normalize((vec4(reflect(-vw, normal), 0.) * viewMatrix).xyz), mi = street_(rw); float to = 1. - max(dot(vw, normal), 0.); sGlow += mix(mi, vec3(grey(mi)), .3 * pane) * mix(lack * mix(.05, .5, pow(to, 4.5)), mix(.07, .8, pow(to, 4.)), pane); }`;
+
+/** How high the dark band and the panes in it begin and end. Of a van: the glass of the cab, and that in the doors at the back. */
+const band = (s: Section): [number, number, number, number] => s.style === STYLE.bus ? [1.12, 2.54, 1.18, 2.42] : s.style === STYLE.tram ? [1.05, 2.72, 1.12, 2.55] : s.style === STYLE.train ? [1.24, 2.6, 1.32, 2.5] : s.style === STYLE.van ? [s.doors[0] + 0.05, s.doors[1] - 0.05, 1.42, 2] : s.style === STYLE.garbage ? [0, 0, 1.55, 2.4] : [0, 0, 1.45, 2.15];
+/** Where the first post between the panes stands, how far apart they are, and where the glass of each begins and ends. Lorries have a single pane. */
+const bay = (s: Section): [number, number, number, number] => s.style === STYLE.bus ? [0.25, 1.46, 0.035, 0.965] : s.style === STYLE.tram ? [0, 1.62, 0.03, 0.97] : s.style === STYLE.train ? [0, 1.75, 0.05, 0.95] : s.style === STYLE.garbage ? [0, 1, s.ends[0] + 0.55, s.ends[0] + 1.6] : [0, 1, 0.75, 1.65];
 
 /** What the signs say: one line for each destination, white on black. */
 function board(rows: string[]): THREE.CanvasTexture {
@@ -137,7 +150,7 @@ export class Coaches {
     const look = (s: Section) => {
       const pad = (l: number[]) => new THREE.Vector4(...([0, 1, 2, 3].map((i) => l[i] ?? -99) as [number, number, number, number])), m = patch(moving(new THREE.MeshStandardMaterial({ envMapIntensity: 0.9 })), 'coach', [DRIFT + ' attribute float part; attribute vec2 hub; attribute vec3 go; varying vec3 vAt, vRay, vGo; varying float vPart, vFace;', /* glsl */ `
         vAt = position; vPart = part; vFace = part < .5 ? hub.x : 9.; vGo = go; if (part > 2.5 && part < 4.5) { float a = -go.x / max(hub.x, .2), k = cos(a), s_ = sin(a); vec2 q = position.yz - hub; transformed.yz = hub + vec2(q.x * k - q.y * s_, q.x * s_ + q.y * k); }
-        vRay = position - (inverse(modelMatrix * instanceMatrix) * vec4(cameraPosition, 1.)).xyz; ${DRIFTED}`], [LOOKS, PAINT, SHINE], undefined, { ...back, uBox: { value: new THREE.Vector4(s.wide / 2, s.r, s.high, s.plan) }, uDoors: { value: new THREE.Vector4(...s.doors) }, uWheels: { value: pad(s.wheels) }, uEnds: { value: new THREE.Vector2(...s.ends) }, uCaps: { value: new THREE.Vector2(+s.caps[0], +s.caps[1]) }, uStyle: { value: s.style }, uSign: { value: this.sign }, uSignSize: size });
+        vRay = position - (inverse(modelMatrix * instanceMatrix) * vec4(cameraPosition, 1.)).xyz; ${DRIFTED}`], [LOOKS, PAINT, SHINE], undefined, { ...back, uBox: { value: new THREE.Vector4(s.wide / 2, s.r, s.high, s.plan) }, uDoors: { value: new THREE.Vector4(...s.doors) }, uWheels: { value: pad(s.wheels) }, uEnds: { value: new THREE.Vector2(...s.ends) }, uCaps: { value: new THREE.Vector2(+s.caps[0], +s.caps[1]) }, uStyle: { value: s.style }, uBand: { value: new THREE.Vector4(...band(s)) }, uBay: { value: new THREE.Vector4(...bay(s)) }, uGlassy: { value: new THREE.Vector2(...(s.style > 2 ? s.doors : [s.style ? 1.12 : 1.08, 2.5])) }, uSign: { value: this.sign }, uSignSize: size });
       boxes.set(s, m); return m;
     };
     this.rows = models.map((sections) => sections.map((s) => { const m = look(s), g = build(s, false), near = new Many(build(s, true), m, 8, false, true, 'go', true), far = new Many(g, m, 14, false, true, 'go', true), dark = new Many(g.clone(), new THREE.MeshBasicMaterial(), 8, true); near.mesh.receiveShadow = far.mesh.receiveShadow = true; dark.mesh.layers.set(NEARER); this.group.add(near.mesh, far.mesh, dark.mesh); return { s, near, far, dark }; }));
