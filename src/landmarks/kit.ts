@@ -48,14 +48,17 @@ export const copies = (g: THREE.BufferGeometry, at: { x?: number; y?: number; z?
 export const MADE = {
   /** Large cut blocks with joints. */ ashlar: 0, /** Smooth or rendered stone, marble. */ stone: 1, concrete: 2, brick: 3, /** Red clay roof tiles. */ tiles: 4, slate: 5,
   /** Painted steel. */ paint: 6, /** Bare metal. */ steel: 7, /** Copper gone green, or any dull old metal: the colour is yours. */ copper: 8, gold: 9, /** Glass without windows in it, tinted by the colour. */ glass: 10, wood: 11, grass: 12,
+  /** Glass with one lit room behind the whole screen: a shop, a greenhouse. */ display: 13,
 } as const;
 export type Made = keyof typeof MADE;
 
+/** Which scanned material covers it, how many metres one copy is wide, and 1 if the copies must not be seen to repeat. */
+const SKIN: Partial<Record<Made, [number, number, number]>> = { ashlar: [7, 3.4, 0], stone: [8, 3, 1], concrete: [3, 3.2, 1], brick: [4, 1.3, 0], tiles: [TILES, 2.4, 0], slate: [SLATE, 2.4, 0] };
 const ball = new THREE.Sphere(), eye = new THREE.Vector3();
-/** One mesh of one material from many parts. Every part brings its own colour. */
+/** One mesh of one material from many parts. Every part brings its own colour. Glass has a program of its own: what it mirrors costs Direct3D more than all the rest. */
 export function made(parts: Parts, what: Made): THREE.Mesh {
-  const own = { uWhat: { value: MADE[what] as number }, uFlood: { value: new THREE.Vector4(0, 0, 0, 40) } };
-  const m = patch(new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, envMapIntensity: 0.8 }), 'made', ['varying vec3 vAt, vOut;', 'vAt = position; vOut = normal;'], ['varying vec3 vAt, vOut; uniform float uWhat; uniform vec4 uFlood;', SHAPED, 'normal = normalize(frameOf(-vViewPosition, normal, mUv) * vec3(mBump, 1.));'], undefined, own);
+  const glass = what === 'glass' || what === 'display', own = { uWhat: { value: MADE[what] as number }, uSkin: { value: new THREE.Vector3(...(SKIN[what] ?? [0, 0, 0])) }, uFlood: { value: new THREE.Vector4(0, 0, 0, 40) } };
+  const m = patch(new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, envMapIntensity: 0.8 }), glass ? 'made glass' : 'made', ['varying vec3 vAt, vOut;', 'vAt = position; vOut = normal;'], ['varying vec3 vAt, vOut; uniform float uWhat; uniform vec3 uSkin; uniform vec4 uFlood;', shaped(glass ? GLASS : SOLID), glass ? '' : 'normal = normalize(frameOf(-vViewPosition, normal, mUv) * vec3(mBump, 1.));'], undefined, own);
   // Sharp tiles are only fetched for a roof that one comes near.
   if (what === 'tiles' || what === 'slate') m.onBeforeRender = (_r, _s, camera, g, q) => {
     if (!(q as THREE.InstancedMesh).isInstancedMesh && g.boundingSphere && ball.copy(g.boundingSphere).applyMatrix4(q.matrixWorld).distanceToPoint(eye.setFromMatrixPosition(camera.matrixWorld)) > 150) return;
@@ -66,36 +69,41 @@ export function made(parts: Parts, what: Made): THREE.Mesh {
   o.userData.flood = own.uFlood;
   return o;
 }
-const SHAPED = /* glsl */ `
-  float sRough = .8, sMetal = 0.; vec3 sGlow = vec3(0.), tone = vColor.rgb, w = abs(vOut); float dist = length(vViewPosition), what = floor(uWhat + .5), close_ = 1. - smoothstep(110., 260., dist);
-  vec2 mUv = w.y > .8 ? vAt.xz : vec2(w.x > w.z ? vAt.z : vAt.x, vAt.y), mBump = vec2(0.); Skin s; s.raw = vec3(.5); s.rel = vec3(1.); s.n = vec2(0.); s.r = .85;
-  float big = fbm(mUv * .06 + 4.), streak = vnoise(vec2(mUv.x * 1.3, mUv.y * .1)) * (1. - step(.8, w.y));
+const shaped = (look: string) => /* glsl */ `
+  float sRough = .8, sMetal = 0.; vec3 sGlow = vec3(0.), tone = vColor.rgb, w = abs(vOut); float dist = length(vViewPosition);
+  vec2 mUv = w.y > .8 ? vAt.xz : vec2(w.x > w.z ? vAt.z : vAt.x, vAt.y);
+  ${look}
+  diffuseColor.rgb = tone;
+  { float up = max(vAt.y, 0.); sGlow += tone * uFlood.rgb * (.22 + .78 * exp(-up / uFlood.w)) * (1. - .5 * step(.8, w.y)); }
+`;
+// Each noise and each scan is read in one place, whatever it is for: Direct3D compiles a function anew at every call.
+const SOLID = /* glsl */ `
+  float what = floor(uWhat + .5), close_ = 1. - smoothstep(110., 260., dist); vec2 mBump = vec2(0.); Skin s; s.raw = vec3(.5); s.rel = vec3(1.); s.n = vec2(0.); s.r = .85;
+  float streak = vnoise(vec2(mUv.x * 1.3, mUv.y * .1)) * (1. - step(.8, w.y)), big = fbm(what == 8. ? mUv * .5 + streak * 2. : mUv * .06 + 4.);
   if (what < 6. || what > 10.5) {
     if (close_ > 0.) {
-      if (what == 0.) s = skinOf(7, mUv, 3.4); else if (what == 1.) s = skinFree(8, mUv, 3.); else if (what == 2.) s = skinFree(3, mUv, 3.2); else if (what == 3.) s = skinOf(4, mUv, 1.3);
-      else if (what == 4.) s = skinOf(12, mUv, 2.4); else if (what == 5.) s = skinOf(11, mUv, 2.4);
-      else if (what == 11.) {
+      if (uSkin.z > 0.) s = skinFree(int(uSkin.x), mUv, uSkin.y); else if (uSkin.y > 0.) s = skinOf(int(uSkin.x), mUv, uSkin.y);
+      else {
         // Long fibres along upright timbers. Fade the fine grain before it shimmers.
-        vec2 fibre = mUv * vec2(19., .48);
-        fibre.x += .6 * vnoise(fibre * vec2(.28, .72));
-        float fine = 1. - smoothstep(10., 38., dist);
-        s.rel = vec3(.97 + .34 * (vnoise(fibre) - .5) + .28 * fine * (vnoise(fibre * 3.7) - .5));
-      } else s.rel = vec3(.55 + .5 * vnoise(mUv * 2.3) + .4 * vnoise(mUv * 19.));
+        bool wood = what == 11.; vec2 fibre = mUv * vec2(19., .48);
+        if (wood) fibre.x += .6 * vnoise(fibre * vec2(.28, .72));
+        float fine = 1. - smoothstep(10., 38., dist), a = vnoise(wood ? fibre : mUv * 2.3), b = vnoise(wood ? fibre * 3.7 : mUv * 19.);
+        s.rel = vec3(wood ? .97 + .34 * (a - .5) + .28 * fine * (b - .5) : .55 + .5 * a + .4 * b);
+      }
     }
     float soft = what == 0. ? .75 : what == 1. ? .5 : .9; vec3 rel = mix(vec3(1.), mix(vec3(grey(s.rel)), s.rel, .35), soft * close_);
     tone *= rel * (.84 + .26 * big) * (1. - .2 * smoothstep(.45, .95, streak)); mBump = s.n * close_ * (what == 1. ? .5 : 1.); sRough = clamp(s.r, .55, 1.); if (what == 12.) sRough = 1.;
   } else if (what == 6.) { tone *= .92 + .14 * big; sRough = .42; sMetal = .05; }
   else if (what == 7.) { sRough = .34 + .12 * big; sMetal = .85; }
-  else if (what == 8.) { tone *= mix(vec3(.72, .8, .78), vec3(1.12), fbm(mUv * .5 + streak * 2.)); sRough = .7; sMetal = .15; }
-  else if (what == 9.) { sRough = .26; sMetal = 1.; }
-  else {
-    vec3 V = normalize((vec4(vViewPosition, 0.) * viewMatrix).xyz), N = normalize((vec4(normalize(vNormal), 0.) * viewMatrix).xyz); if (dot(N, V) < 0.) N = -N;
-    float fres = mix(.2, 1., pow(1. - clamp(dot(N, V), 0., 1.), 4.)); vec2 c = floor(mUv / vec2(3., 3.7)); float on = step(.62, h21(c)) * uNight;
-    sGlow = mirrored(reflect(-V, N), 3., 1.) * mix(vec3(1.), tone * 1.7 + .1, .75) * fres * 1.6 + vec3(1., .72, .4) * on * .5 * (1. - fres); tone *= .16; sRough = .22;
-  }
-  diffuseColor.rgb = tone;
-  { float up = max(vAt.y, 0.); sGlow += tone * uFlood.rgb * (.22 + .78 * exp(-up / uFlood.w)) * (1. - .5 * step(.8, w.y)); }
-`;
+  else if (what == 8.) { tone *= mix(vec3(.72, .8, .78), vec3(1.12), big); sRough = .7; sMetal = .15; }
+  else { sRough = .26; sMetal = 1.; }`;
+const GLASS = /* glsl */ `
+  vec3 V = normalize((vec4(vViewPosition, 0.) * viewMatrix).xyz), N = normalize((vec4(normalize(vNormal), 0.) * viewMatrix).xyz); if (dot(N, V) < 0.) N = -N;
+  float fres = mix(.2, 1., pow(1. - clamp(dot(N, V), 0., 1.), 4.)), on;
+  if (uWhat > 12.5) on = (.16 + .46 * vnoise(vec2(mUv.x * 1.3, mUv.y * .1)) * (1. - step(.8, w.y)) + .21 * fbm(mUv * .06 + 4.)) * smoothstep(-.9, 3.5, vAt.y) * (1. - .68 * smoothstep(4., 10., vAt.y)) * (1. - .6 * w.y) * (.35 + .65 * smoothstep(.025, .15, dot(tone, vec3(.333))));
+  else on = step(.62, h21(floor(mUv / vec2(3., 3.7))));
+  on *= uNight;
+  sGlow = mirrored(reflect(-V, N), 3., 1.) * mix(vec3(1.), tone * 1.7 + .1, .75) * fres * 1.6 + vec3(1., .72, .4) * on * .5 * (1. - fres); tone *= .16; sRough = .22;`;
 /** Floodlights at night, from the ground up. Call it from move(). reach: metres of height over which the light fades. */
 export function flood(o: THREE.Object3D, night: number, colour: number, power = 1, reach = 40) {
   const c = new THREE.Color(colour).multiplyScalar(night * power);
