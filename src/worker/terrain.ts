@@ -425,7 +425,9 @@ export function quays(t: Terrain, water: Lake[], mask: Mask, walls: Surf, trim: 
       // At a sharp corner the land side of the rim reaches on until it meets the next piece.
       const mitre = (k: number, way: number) => {
         const n = r.length, m = (k + way * 2 + n) % n, vx = (r[m] - r[k]) * way, vz = (r[m + 1] - r[k + 1]) * way, turn = Math.atan2(ux * vz - uz * vx, ux * vx + uz * vz) * s * way;
-        return turn > 0 ? Math.max(more, Math.min(2, Math.tan(Math.min(turn, 2.3) / 2))) : more;
+        const reach = turn > 0 ? Math.max(more, Math.min(1.95, Math.tan(Math.min(turn, 2.3) / 2))) : more;
+        // Where one piece of water ends at the next, the corner lies in the water and not on land.
+        return [0.5, 1].some((f) => wet(r[k] + way * ux * reach * f - nx, r[k + 1] + way * uz * reach * f - nz)) ? more : reach;
       };
       const e0 = q ? more : mitre(j, -1), e1 = q < parts - 1 ? more : mitre(i, 1), o0 = [ax - ux * e0, az - uz * e0], o1 = [bx + ux * e1, bz + uz * e1];
       trim.face(at(p0[0], p0[1], ya + high, 0.12), at(p1[0], p1[1], yb + high, 0.12), at(o1[0], o1[1], yb + high, -1), at(o0[0], o0[1], ya + high, -1), [0, 1, 0], rim, PLAIN);
