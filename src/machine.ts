@@ -5,6 +5,8 @@
 const here = typeof window !== 'undefined' && typeof matchMedia === 'function', memory = here ? ((navigator as { deviceMemory?: number }).deviceMemory ?? 8) : 8;
 /** Something held in the hand, with fingers for a mouse. */
 export const phone = here && matchMedia('(pointer: coarse)').matches;
+/** On Windows browsers draw with Direct3D, which builds a shader for one picture only. Ours fill two at once, so each is built a second time when it is first drawn, and everything else stands still meanwhile. */
+export const twice = here && /Windows/.test(navigator.userAgent);
 export const kind: 'phone' | 'weak' | 'full' = phone ? 'phone' : memory < 8 ? 'weak' : 'full';
 
 /** How much of everything there is. */

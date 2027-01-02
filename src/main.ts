@@ -3,7 +3,7 @@ import { begin, takeCrew } from './crew';
 import '@fontsource-variable/overpass/index.css';
 import './style.css';
 import * as THREE from 'three';
-import { anew, eased, kind as computer, less, lighter, phone, plan, stage, stuck, tells } from './machine';
+import { anew, eased, kind as computer, less, lighter, phone, plan, stage, stuck, tells, twice } from './machine';
 import { Thumb } from './thumb';
 import { type Heard, Sound } from './audio';
 import { bodiesOf, clearingsOf, floorsOf, frontagesOf, Landmarks, landmarksNear, railsOf, stadiumsOf, underOf, type Waiting } from './landmarks';
@@ -357,6 +357,7 @@ function closeCity() {
 
 /** For shots/load.mjs and the browser's own tools: when each step of a start was done. */
 const passed = (name: string) => performance.mark(`city: ${name}`);
+const PATIENCE = 'Preparing the graphics for this computer. That takes a little longer the first time…';
 async function load({ result, aim, surf: out, ...place }: Place) {
   const wasAlpine = city?.world.region.alpine;
   closeCity();
@@ -379,7 +380,11 @@ async function load({ result, aim, surf: out, ...place }: Place) {
     void loadMaterials().then(() => passed('materials'));
     const skyReady = post.finished(2000);
     // A phone gets all the time it needs. It must arrive, and then be quick.
-    const slow = phone ? 8 : 1, tell = (text: string, from: number, to: number) => (share: number) => { if (phone) ui.status(text, from + (to - from) * share); };
+    const slow = phone ? 8 : 1; let gauge = 0.2;
+    // A card that has never seen these shaders may need a minute. Say so, but only once it takes long.
+    const wait = (text: string) => { const s = performance.now() - began, k = post.built; gauge = Math.max(gauge, 0.2 + 0.75 * Math.min(1, s / 3500, k < 1 ? 0.8 * k ** 3 + 0.2 * (1 - Math.exp(-s / 15000)) : 1)); ui.status(k < 1 && s > 4000 ? PATIENCE : text, gauge); };
+    const card = async (job: Promise<unknown>) => { while (!(await Promise.race([job.then(() => true), new Promise<boolean>((ok) => setTimeout(ok, 100, false))]))) if (!phone && turn === turnOfCity && post.built < 1) wait(''); };
+    const tell = (text: string, from: number, to: number) => (share: number) => { if (phone) ui.status(text, from + (to - from) * share); };
     // Let the workers build around the models on the first pass when possible.
     const waiting: Waiting[] = [], marks = await landmarksNear(place.lat, place.lon, 8000, waiting, summer), origin = originAt(place.lat, place.lon);
     if (turn !== turnOfCity) return;
@@ -459,9 +464,12 @@ async function load({ result, aim, surf: out, ...place }: Place) {
     if (world.slopes && !place.exact) { await within(world.slopes, 3000).catch(() => {}); if (turn !== turnOfCity) return; }
     ui.status('Raising the houses…', 0.2);
     // The ride can start as soon as the streets around its first yards are there. The rest comes while the camera flies in, which takes longer.
-    let stood = 0, tried = -1, radius = reach, s: ReturnType<typeof stand> = null;
+    let asked = 0, tick = began, stood = 0, tried = -1, radius = reach, s: ReturnType<typeof stand> = null;
     while (turn === turnOfCity) {
-      const waited = performance.now() - began, here = world.tile(to.x, to.z)?.data.lod === 0;
+      const at = performance.now(), waited = at - began, here = world.tile(to.x, to.z)?.data.lod === 0;
+      // The map is not to blame for the time in which the page stood still or the card was busy with its shaders.
+      if (post.built === 1) asked += Math.min(200, at - tick);
+      tick = at;
       if (here && world.stands(to.x, to.z, radius)) {
         if (tried !== world.version) {
           tried = world.version;
@@ -479,11 +487,11 @@ async function load({ result, aim, surf: out, ...place }: Place) {
         }
       }
       // A short failure heals by itself. After nine seconds without a single street, or at once without any connection, say so instead of making people wait.
-      const lost = !here && world.failed > 3 && (waited > 9000 * slow || !navigator.onLine);
-      if (!world.alive || lost || waited > 45000 * (phone ? 5 : 1)) throw new Error('The map service is not answering.');
+      const lost = !here && world.failed > 3 && (asked > 9000 * slow || !navigator.onLine);
+      if (!world.alive || lost || asked > 45000 * (phone ? 5 : 1)) throw new Error('The map service is not answering.');
       world.update(to.x, to.z, { reach: radius, look: waited > 650 && !calm.matches ? place.look : undefined });
       if (phone) ui.status(stood ? 'Drawing the hills…' : here ? 'Filling in the neighborhood…' : '', stood ? 0.6 : 0.2 + 0.38 * (1 - Math.exp(-waited / 7000)));
-      else ui.status(here ? 'Filling in the neighborhood…' : '', 0.2 + 0.75 * Math.min(1, waited / 3500));
+      else wait(here ? 'Filling in the neighborhood…' : 'Raising the houses…');
       await new Promise((ok) => setTimeout(ok, 40));
     }
     if (turn !== turnOfCity) return;
@@ -500,13 +508,13 @@ async function load({ result, aim, surf: out, ...place }: Place) {
       if (turn !== turnOfCity) return;
     }
     // The first picture needs dozens of shaders. A card that has never seen them takes seconds, so they are all asked for before, and side by side.
-    await drawn;
+    await card(drawn);
     // If the hills arrive during the first draw their three shaders stop it. Give them what remains of the first three seconds.
     if (!now.horizon && performance.now() - began < 3000) await Promise.race([hills, new Promise((ok) => setTimeout(ok, 3000 - (performance.now() - began)))]);
     if (turn !== turnOfCity) return;
     now.horizon?.cut(world.solidSquare());
     post.prepare(far, farCamera, near, camera, rider.rig, !calm.matches);
-    await post.finished(4000 * slow, phone ? tell('Getting the picture ready…', 0.65, 0.95) : undefined);
+    await card(post.finished(undefined, phone ? tell('Getting the picture ready…', 0.65, 0.95) : undefined));
     if (turn !== turnOfCity) return;
     stage('the first picture'); tell('Almost there…', 0.95, 0.95)(1);
     await post.distance(far, farCamera);
@@ -536,6 +544,8 @@ async function load({ result, aim, surf: out, ...place }: Place) {
     else if (dropped || result) history.replaceState(null, '', writeHash(spot(now)));
     rider.ridden = 0;
     fly = 0; mode = 'flying'; world.rising = true;
+    // Only now everything stands in its place. Where each new shader is a jolt, the first picture is drawn behind the cover, and what it lacks is built before the flight.
+    if (twice) { step(0, 0); mode = 'loading'; await card(post.finished()); if (turn !== turnOfCity) return; mode = 'flying'; }
     ui.cover(false);
     passed('ready'); stage('flying in');
     soon(2000, () => { if (turn === turnOfCity) countCity(place); });
