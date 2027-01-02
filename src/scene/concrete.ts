@@ -1,14 +1,22 @@
 // Concrete that has stood in the rain for sixty years. It is a branch of the ground shader in ground.ts and uses what that has worked out:
-// at, dist, fine, upright, close_, s, c, slope, sRough. Its kinds are CAST, which hangs: vGrid.y runs down from its upper edge, or across a deck; and STAND, which stands: vGrid.y runs up from the ground.
+// at, dist, fine, upright, close_, one (the scan of concrete), n_ and m_ (noise), s, c, slope, sRough. Its kinds are CAST, which hangs: vGrid.y runs down from its upper edge, or across a deck; and STAND, which stands: vGrid.y runs up from the ground.
 // How green the tint is says how much moss grows on it.
 import { LIT } from './light';
 
+/** Where its noise comes from, see nk in ground.ts. */
+export const PLACES = /* glsl */ `
+  if (what == CAST_) {
+    nk = vec4(.23, .9, gUp.y < 0. ? .7 : byte_ > 196. ? 1.3 : 1.1, 3.); no = vec4(5., 11., gUp.y < 0. ? 21. : 0., 0.); nx = face_.x * nk + no; ny = face_.y * nk + no;
+    mx = vec4(vGrid.x * .05, vGrid.x * .05 + 40., at.x * .06 + 8., at.x * .23 + 40.); my = vec4(vGrid.y * 2., vGrid.y * .7 + 40., at.y * .06 + 8., at.y * .23 + 40.);
+    if (upright > .5) { nx.zw = vGrid.x * vec2(1.7, 6.1); ny.zw = vec2(3., 9.); mx = vGrid.x * vec4(17., 3., 2.3, 1.3); my = vec4(15., vSpot.y * .5, vSpot.y * .35, 1.); }
+  }`;
+
 export const CONCRETE = /* glsl */ `
   float part = byte_ - 192.;
-  if (part > 2. && part < 9.) {
+  if (what == CAST_) {
     bool stands = part > 4.; vec3 up_ = normalize(vNormal) * mat3(viewMatrix); float ny = up_.y, u = vGrid.x, v = vGrid.y; vec2 b = upright > .5 ? vec2(u, vSpot.y) : at;
-    if (close_) { Soil q = soil(CONCRETE, b); s.rel = pow(q.rel, vec3(1.3)); s.n = q.n; }
-    float moss = clamp((c.g - max(c.r, c.b)) * 14. + .35, 0., 1.), cloud = vnoise(b * .23 + 5.) * .6 + vnoise(b * .9 + 11.) * .4;
+    if (close_) { s.rel = pow(one.rel, vec3(1.3)); s.n = one.n; }
+    float moss = clamp((c.g - max(c.r, c.b)) * 14. + .35, 0., 1.), cloud = n_.x * .6 + n_.y * .4;
     c *= mix(vec3(1.), s.rel, .8) * (.72 + .46 * cloud); slope = s.n * .7; sRough = .93;
     // Where the boards of the mould met, and the holes of the bolts that held them.
     vec2 g = vec2(.5 - abs(fract(u / 2.44) - .5), .5 - abs(fract((upright > .5 ? vSpot.y : v) / 1.22) - .5)) * vec2(2.44, 1.22);
@@ -16,11 +24,10 @@ export const CONCRETE = /* glsl */ `
       float seam = 1. - smoothstep(.004, .012 + pp.x, g.x); c *= 1. - .34 * fine * seam;
       vec2 h = abs(fract(vec2(u / 1.22, vSpot.y / .61) + .5) - .5) * vec2(1.22, .61); c *= 1. - .5 * fine * (stands ? 1. : .4) * (1. - smoothstep(.013, .022 + pp.x, length(h)));
       // Rain runs down it in the same places for years.
-      float lane_ = vnoise(vec2(u * 1.7, 3.)) * .55 + vnoise(vec2(u * 6.1, 9.)) * .3 + vnoise(vec2(u * 17., 15.)) * .15, wander = vnoise(vec2(u * 3., vSpot.y * .5)) * .12;
-      float run = smoothstep(.46, .74, lane_ + wander);
+      float run = smoothstep(.46, .74, n_.z * .55 + n_.w * .3 + m_.x * .15 + m_.y * .12);
       if (stands) {
-        c *= 1. - .42 * run * (.55 + .45 * vnoise(vec2(u * 2.3, vSpot.y * .35)));
-        float foot = v + (vnoise(vec2(u * 1.3, 1.)) - .5) * .9; c *= mix(.5, 1., smoothstep(-.1, .95, foot));
+        c *= 1. - .42 * run * (.55 + .45 * m_.z);
+        float foot = v + (m_.w - .5) * .9; c *= mix(.5, 1., smoothstep(-.1, .95, foot));
         c = mix(c, vec3(.045, .06, .02) * (.7 + .6 * s.r), moss * (1. - smoothstep(.0, .7, foot + run * -.3)) * .75);
       } else {
         float under = step(2.9, v); c *= mix(1. - .62 * run * exp(-v * .75) - .3 * (1. - smoothstep(.0, .1, v)), .5 + .2 * (1. - run), under);
@@ -29,8 +36,8 @@ export const CONCRETE = /* glsl */ `
         c = mix(c, vec3(.05, .068, .022), moss * (1. - smoothstep(.02, .16 + .3 * run, v)) * .6 * (1. - under));
       }
       if (part > 7.) { // ivy, red in places by October
-        float reach_ = vnoise(vec2(u * .17, 7.)) * .7 + vnoise(b * .8) * .3 - .1 * v / 4., on_ = smoothstep(.36, .44, reach_ + (vnoise(b * 6.) - .5) * .12); vec2 i = floor(b * 9.), f = fract(b * 9.) - .5; float r = h21(i), far_ = smoothstep(.02, .06, pp.x);
-        float leaf = mix((1. - smoothstep(.2, .62, length(f + (vec2(r, h21(i + 3.)) - .5) * .4))), .5, far_); vec3 ivy = mix(vec3(.022, .042, .012), vec3(.06, .085, .022), mix(r, .5, far_)); ivy = mix(ivy, vec3(.19, .03, .018) * (.6 + .8 * r), smoothstep(.55, .7, vnoise(b * .3 + 20.)) * uFall * .8);
+        vec4 w_ = noises(vec4(u * .17, b.x * .8, b.x * 6., b.x * .3 + 20.), vec4(7., b.y * .8, b.y * 6., b.y * .3 + 20.)); float on_ = smoothstep(.36, .44, w_.x * .7 + w_.y * .3 - .1 * v / 4. + (w_.z - .5) * .12); vec2 i = floor(b * 9.), f = fract(b * 9.) - .5; float r = h21(i), far_ = smoothstep(.02, .06, pp.x);
+        float leaf = mix((1. - smoothstep(.2, .62, length(f + (vec2(r, h21(i + 3.)) - .5) * .4))), .5, far_); vec3 ivy = mix(vec3(.022, .042, .012), vec3(.06, .085, .022), mix(r, .5, far_)); ivy = mix(ivy, vec3(.19, .03, .018) * (.6 + .8 * r), smoothstep(.55, .7, w_.w) * uFall * .8);
         c = mix(c, ivy * (.35 + .95 * leaf), on_); slope = mix(slope, f * leaf * .7 * (1. - far_), on_); sRough = mix(sRough, .62, on_);
       }
       // A roller leaves slightly uneven ends. The cast texture and bolt holes still show through.
@@ -43,20 +50,20 @@ export const CONCRETE = /* glsl */ `
       }
     } else if (ny < 0.) { // the underside: never washed, sooty, white where water has come through
       // The light from below is that of open land, half of it in the sun. Below a deck the ground lies in the shade, so the sun's colour is taken out again.
-      vec3 back_ = uLxAll[${LIT.ground}].rgb + 1e-5; c = mix(c, vec3(dot(c, vec3(.3, .59, .11))), .6) * mix(vec3(1.), dot(back_, vec3(.3, .59, .11)) / back_, .75); c *= (.5 + .14 * cloud) * (1. - .3 * (1. - smoothstep(.01, .03 + pp.x, g.x))); float leak = smoothstep(.62, .8, vnoise(at * .7 + 21.) * .6 + vnoise(at * 3.) * .4); c = mix(c, vec3(.32, .31, .28), leak * .3);
+      vec3 back_ = uLxAll[${LIT.ground}].rgb + 1e-5; c = mix(c, vec3(dot(c, vec3(.3, .59, .11))), .6) * mix(vec3(1.), dot(back_, vec3(.3, .59, .11)) / back_, .75); c *= (.5 + .14 * cloud) * (1. - .3 * (1. - smoothstep(.01, .03 + pp.x, g.x))); float leak = smoothstep(.62, .8, n_.z * .6 + n_.w * .4); c = mix(c, vec3(.32, .31, .28), leak * .3);
     } else if (stands) { // the top of a float or a footing
-      c *= .7 + .3 * cloud; c = mix(c, vec3(.06, .075, .03), moss * smoothstep(.5, .7, vnoise(at * 1.3)) * .6);
+      c *= .7 + .3 * cloud; c = mix(c, vec3(.06, .075, .03), moss * smoothstep(.5, .7, n_.z) * .6);
     } else { // a roadway of concrete slabs: joints across it, rubber and oil in the middle of each lane, tar in the cracks
       vec2 e = vec2(.5 - abs(fract(u / 4.6) - .5), .5 - abs(fract(v / 3.4 + .5) - .5)) * vec2(4.6, 3.4); float slab_ = h21(vec2(floor(u / 4.6), floor(v / 3.4 + .5))), way_ = abs(fract(v / 3.4) - .5) * 3.4;
-      c *= (.8 + .24 * slab_) * (1. - .22 * (1. - smoothstep(.15, .75, abs(way_ - 1.7) )) ) * (1. - .16 * smoothstep(.45, .7, vnoise(vec2(u * .05, v * 2.))));
+      c *= (.8 + .24 * slab_) * (1. - .22 * (1. - smoothstep(.15, .75, abs(way_ - 1.7) )) ) * (1. - .16 * smoothstep(.45, .7, m_.x));
       c *= 1. - .5 * fine * (1. - smoothstep(.006, .02 + pp.x, e.x)) - .35 * fine * (1. - smoothstep(.006, .02 + pp.y, e.y));
       c *= 1. - .1 * fine * smoothstep(.3, .5, abs(fract(u * 26.) - .5)) * (1. - smoothstep(8., 20., dist)); // grooves
       float gap_ = abs(mod(u, 32.) - 16.); c = mix(c, vec3(.028), (1. - smoothstep(.05, .07 + pp.x, gap_)) * .92); c = mix(c, vec3(.17, .165, .155), (smoothstep(.07, .08, gap_) - smoothstep(.2, .21 + pp.x, gap_)) * .5);
-      float crack = abs(vnoise(vec2(u * .05, v * .7) + 40.) - .5) * .8; c *= 1. - .55 * fine * (1. - smoothstep(.002, .008, crack)) * step(.6, vnoise(at * .06 + 8.));
-      slope *= .7; float pool = smoothstep(.56, .68, vnoise(at * .23 + 40.) * .75 + vnoise(at * 1.1) * .25) * gWet; sRough = mix(.9, mix(.4, .05, pool), gWet); slope *= 1. - .9 * pool;
+      float crack = abs(m_.y - .5) * .8; c *= 1. - .55 * fine * (1. - smoothstep(.002, .008, crack)) * step(.6, m_.z);
+      slope *= .7; float pool = smoothstep(.56, .68, m_.w * .75 + n_.z * .25) * gWet; sRough = mix(.9, mix(.4, .05, pool), gWet); slope *= 1. - .9 * pool;
     }
     c *= mix(1., ny > .5 ? .6 : .8, gWet);
-  } else`;
+  }`;
 
 /** Wire mesh: diamonds of thin wire between posts and two rails. What lies between is cut away. */
 export const FENCE = /* glsl */ `
