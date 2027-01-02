@@ -413,7 +413,12 @@ async function load({ result, aim, surf: out, ...place }: Place) {
     near.add(world.group);
     const flakes = world.region.snow ? new Flurries() : undefined;
     const drawn = post.rehearse(near, camera, world.samples, flakes ? [flakes.cloud, flakes.smoke, flakes.breath] : []);
-    const eye = new Eye(), props = new Props(world, eye), now: City = { place, world, props, trim: new Trimmings(world), turf: new Turf(world, near, renderer), strewn: new Strewn(world), life: new Life(world, props, eye), signs: new Signs(world), marks: new Landmarks(marks, sound, world.region.snow ? capLandmark : undefined, waiting), horizon: null, extras: [] };
+    // One thing after the other. While all hands of a slow computer build shaders, all of them at once would take the page seconds.
+    const eye = new Eye(), props = new Props(world, eye), breath = () => new Promise((ok) => setTimeout(ok, 0)); await breath();
+    const life = new Life(world, props, eye); await breath();
+    const signs = new Signs(world), sights = new Landmarks(marks, sound, world.region.snow ? capLandmark : undefined, waiting); await breath();
+    if (turn !== turnOfCity) { flakes?.close(); props.close(); life.close_(); signs.close(); sights.close(); world.close(); return; }
+    const now: City = { place, world, props, trim: new Trimmings(world), turf: new Turf(world, near, renderer), strewn: new Strewn(world), life, signs, marks: sights, horizon: null, extras: [] };
     world.marks = now.marks.top; world.models = now.marks.near; world.arrive = (o) => post.arrive(o, near, camera);
     if (flakes) {
       now.flakes = flakes;

@@ -196,7 +196,7 @@ export class Post {
       const all = [...this.firsts.keys()].filter((p) => p.isReady()), p = all.find((p) => this.firsts.get(p) === NOW) ?? all[0];
       if (!p) { await rest(16); continue; }
       await this.idle(gl);
-      try { if (this.programs.includes(p)) this.once(p, gl); } catch (e) { console.warn('shader', e); }
+      try { if (this.firsts.has(p) && this.programs.includes(p)) this.once(p, gl); } catch (e) { console.warn('shader', e); }
       await this.idle(gl); this.firsts.delete(p);
     }
     this.busily = false;
