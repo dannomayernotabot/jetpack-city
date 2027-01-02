@@ -72,11 +72,13 @@ function museum() {
 
 // Rayfield Resort on its mining lake: round shelters under thatch on painted posts, and a jetty with yellow rails. Where on the shore they stand is a guess.
 const HUTS: [number, number, number][] = [[-8, 4, 0xd9b021], [1, 8, 0x2f63b0], [10, 3.5, 0xb8372c]];
+/** The six posts of a shelter, from its middle. */
+const POSTS = Array.from({ length: 6 }, (_, i) => [Math.cos((i / 6) * Math.PI * 2) * 2.6, Math.sin((i / 6) * Math.PI * 2) * 2.6]);
 function resort() {
   const thatch: Parts = [], paint: Parts = [], floor: Parts = [prism(rect(32, 15, 1, 4.5), -0.6, 0.07, 0xb3a58d)];
   for (const [x, z, c] of HUTS) {
     thatch.push(lathe([[0.05, 4.75], [1.4, 3.95], [3.3, 2.75], [3.5, 2.4], [3.2, 2.5], [0.05, 4.3]], 0xb09658, 14).translate(x, 0, z)); floor.push(prism(ngon(3.1, 14, 0, x, z), 0, 0.16, 0xc2b69f));
-    for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2, px = x + Math.cos(a) * 2.6, pz = z + Math.sin(a) * 2.6; paint.push(dye(bar([px, 0, pz], [px, 2.8, pz], 0.07, 0.07, 6), c)); }
+    for (const [a, b] of POSTS) { const px = x + a, pz = z + b; paint.push(dye(bar([px, 0, pz], [px, 2.8, pz], 0.07, 0.07, 6), c)); }
   }
   // The jetty runs out over the water on posts.
   floor.push(block(2.3, 0.14, 15, 0, 0.5, -10.5, 0x8c7c64));
@@ -92,6 +94,6 @@ export default [
   { name: 'University of Jos Library', lat: 9.965689, lon: 8.882271, look: 179.2, clear: 15, body: [rect(82, 47.4, 0, 13.3), rect(6.6, 41.5, -1.9, -31.2), ...DRUMS.map(([x, z]) => ngon(6.6, 10, 0, x, z))], frontage: { width: 0, noParking: 0, free: [[0, 13, 62]], level: [0, -4.5, 38, 58] }, build: library },
   { name: 'Ali Kazaure Mosque', lat: 9.929575, lon: 8.888125, look: 184.8, clear: 31, spots: [[21, 21, 13], [-21, 21, 13], [21, -21, 13], [-21, -21, 13], [-20, -34.5, 7]], body: [rect(60, 60), rect(27, 0.5, -18, -39), rect(27, 0.5, 18, -39)], frontage: { width: 0, noParking: 0, free: [[0, -36, 30], [0, 0, 42]] },
     build: mosque, move: (o, _, night) => { flood(o, night, 0xfff1d6, 0.2, 14); shine(o, night, 0.04); } },
-  { name: 'Jos Museum', lat: 9.913682, lon: 8.886575, look: 276, clear: 8, spots: [[25.5, 2.5, 9]], body: [rect(31, 12), rect(20, 12, 25.5, 2.5)], frontage: { width: 0, noParking: 0, free: [[0, -14, 20], [22, -12, 14]] }, build: museum },
-  { name: 'Rayfield Resort', lat: 9.840833, lon: 8.913911, look: 135, body: HUTS.map(([x, z]) => ngon(0.5, 6, 0, x, z)), frontage: { width: 0, noParking: 0, free: [[0, 4, 22]] }, build: resort },
+  { name: 'Jos Museum', lat: 9.913682, lon: 8.886575, look: 276, clear: 8, spots: [[25.5, 2.5, 9]], body: [rect(31, 12), rect(20, 12, 25.5, 2.5), rect(15.5, 0.6, -10.6, -12), rect(15.5, 0.6, 10.6, -12), ngon(4.3, 16, 0, -2, -24)], frontage: { width: 0, noParking: 0, free: [[0, -14, 20], [22, -12, 14]] }, build: museum },
+  { name: 'Rayfield Resort', lat: 9.840833, lon: 8.913911, look: 135, body: HUTS.flatMap(([x, z]) => POSTS.map(([a, b]) => ngon(0.15, 6, 0, x + a, z + b))), frontage: { width: 0, noParking: 0, free: [[0, 4, 22]] }, build: resort },
 ] satisfies Landmark[];

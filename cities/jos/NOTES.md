@@ -18,7 +18,6 @@ Photos were only looked at. None of them is in the game. All sizes read off them
 - **Rayfield shelters and jetty**: “Rayfield resort, Jos” by Arcgwandu, https://commons.wikimedia.org/wiki/File:Rayfield_resort,_Jos.jpg (CC BY-SA 4.0), taken 2016. **The lake**: “Rayfield Resort” by Spatialxplora, https://commons.wikimedia.org/wiki/File:Rayfield_Resort.jpg (CC BY 4.0).
 - **Boulders, dry grass, euphorbia**: “Gog and magog shere hills jos” by Martemmedia, https://commons.wikimedia.org/wiki/File:Gog_and_magog_shere_hills_jos.jpg (CC BY-SA 4.0); “Shere hills landscape” by Shinaphemmy, https://commons.wikimedia.org/wiki/File:Shere_hills_landscape.jpg (CC BY-SA 4.0); “Lamingo shere hills” by Kurpwa magdiel, https://commons.wikimedia.org/wiki/File:Lamingo_shere_hills.jpg (CC BY-SA 4.0).
 - **Looked at, not used for a model**: “Jos Polo Ground” by Spatialxplora, https://commons.wikimedia.org/wiki/File:Jos_Polo_Ground.jpg (CC BY 4.0); “Lamigo Dam Front View, Jos” by Kid Keen 47, https://commons.wikimedia.org/wiki/File:Lamigo_Dam_Front_View,_Jos.jpg (CC BY-SA 4.0).
-- **People**: Microsoft Rocketbox avatars, https://github.com/microsoft/Microsoft-Rocketbox (MIT). Skin of ten of the twelve was made darker by tools/people.mjs, because the library has few Black people.
 
 ## What is proven and what is a guess
 
@@ -45,7 +44,7 @@ Photos were only looked at. None of them is in the game. All sizes read off them
 
 ## What is missing
 
-- **Is the old Main Market still there?** The model shows it as in photos of November 2020. Whether parts were pulled down before or since, and whether anything has been rebuilt, is open. No source was opened that settles it.
+- **Is the old Main Market still there?** The model shows it as in photos of November 2020. Business A.M. wrote on 6 June 2019 that the burnt market was being demolished since 19 May 2019, https://businessamlive.com/jos-main-market-resuscitating-a-citys-commercial-hub/, yet the photo of 2020 shows a frame still standing. Whether it still stands, and whether anything has been rebuilt, is open. Someone who knows Jos should say so before the city opens. Where the soot lies and which pieces of roof are gone is made up.
 - No model of the museum's locomotive shed (map node 6601078885), its replica buildings, the zoo gate, the stadium, Hill Station Hotel or the churches.
 - No sign reads "University of Jos": a photo shows the wall with the letters, but not where it stands.
 - Streets are cleaner, wetter and greener than in the dry season.
