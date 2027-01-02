@@ -195,6 +195,6 @@ export default [
   }),
   ...from(() => import('./places/riverwalk'), 1160, riverWalk()),
   ...from(() => import('./places/guardian'), 1800, {
-    name: 'Guardian Building', lat: 42.32956, lon: -83.046094, clear: 26, look: 240,
+    name: 'Guardian Building', lat: 42.32956, lon: -83.046094, clear: 26, look: 240, body: [rect(87, 27.6), rect(18, 2.4, 24, -14.6)],
   }),
 ] satisfies Landmark[];

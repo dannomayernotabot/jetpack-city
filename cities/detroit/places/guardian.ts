@@ -1,6 +1,6 @@
 import { Shape } from 'three';
 import { arched } from '../../../src/landmarks/famous';
-import { box, dye, flood, group, join, lights, made, plate, rod, shine, type Parts } from '../../../src/landmarks/kit';
+import { box, dye, flood, group, join, lights, made, plate, rect, rod, shine, type Parts } from '../../../src/landmarks/kit';
 import { solid } from '../../../src/landmarks/seattle';
 import type { Landmark } from '../../../src/landmarks/index';
 
@@ -118,6 +118,6 @@ function guardian() {
 }
 
 export default [
-  { name: 'Guardian Building', lat: 42.32956, lon: -83.046094, clear: 26, look: 240, build: guardian,
+  { name: 'Guardian Building', lat: 42.32956, lon: -83.046094, clear: 26, look: 240, body: [rect(87, 27.6), rect(18, 2.4, 24, -14.6)], build: guardian,
     move(o, _, night) { flood(o, night, 0xffbe86, .44, 145); shine(o, night, .62); } },
 ] satisfies Landmark[];
