@@ -45,8 +45,9 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync } from 'node:fs';
 const kits = 'C:/Program Files (x86)/Windows Kits/10/bin', fxc = existsSync(kits) ? readdirSync(kits).map((d) => `${kits}/${d}/x64/fxc.exe`).filter((f) => existsSync(f)).at(-1) : null;
 for (const r of all) if (r.slow && fxc) {
-  writeFileSync('a.hlsl', /\/\/ COMPILER INPUT HLSL BEGIN([\s\S]*)\/\/ COMPILER INPUT HLSL END/.exec(r.slow[1])?.[1] ?? ''); const t = Date.now();
-  const o = spawnSync(fxc, ['/nologo', '/T', 'ps_5_0', '/O2', '/E', 'main', '/Fc', 'a.asm', 'a.hlsl'], { encoding: 'utf8' }); r.fxc = Date.now() - t; try { r.asm = readFileSync('a.asm', 'utf8'); } catch { r.asm = String(o.stderr).slice(0, 2000); }
+  writeFileSync('a.hlsl', /\/\/ COMPILER INPUT HLSL BEGIN([\s\S]*)\/\/ COMPILER INPUT HLSL END/.exec(r.slow[1])?.[1] ?? ''); r.fxc = 1e9;
+  for (let i = 0; i < (r.link > 800 ? 1 : 7); i++) { const t = performance.now(); const o = spawnSync(fxc, ['/nologo', '/T', 'ps_5_0', '/O2', '/E', 'main', '/Fc', 'a.asm', 'a.hlsl'], { encoding: 'utf8' }); r.fxc = Math.min(r.fxc, Math.round((performance.now() - t) * 10) / 10); r.said = String(o.stderr).slice(0, 2000); }
+  try { r.asm = readFileSync('a.asm', 'utf8'); } catch { r.asm = r.said; }
 }
 writeFileSync(out, JSON.stringify(all));
 console.log('TOTAL', all.length, 'programs; compile', all.reduce((s, r) => s + r.compile, 0), 'link', all.reduce((s, r) => s + r.link, 0), 'draws', all.reduce((s, r) => s + Object.values(r.draws).reduce((q, d) => q + parseInt(d), 0), 0), 'ms');
