@@ -148,7 +148,9 @@ vec3 lxLamps(vec3 p, vec3 flat_, vec3 n) {
 
 // Turn the whole spiral once per pixel. Its first n points fill a disc of radius sqrt(n).
 const disc = Array.from({ length: 9 }, (_, i) => [Math.cos(i * 2.399963), Math.sin(i * 2.399963)].map((v) => glsl(v * Math.sqrt(i + 0.5))));
-/** Looks at one shadow map, written out one by one: a loop is a little shorter to compile, but slower to draw. */
+/** On Windows Direct3D compiles the shaders. It leaves a loop as it is and takes long for the same thing written out, while a Mac draws the loop more slowly. */
+const windows = /Windows/.test(globalThis.navigator?.userAgent ?? '');
+/** Looks at one shadow map, written out one by one. */
 const looks = (map: number, from: number, to: number) => disc.slice(from, to).map(([x, y]) => `texture(directionalShadowMap[${map}], at + ox * ${x} + oy * ${y})`).join(' + ');
 /** The sun behind three shadow maps. Heights along the light are measured towards the sun. thin: for blades of grass, with two looks and without the wide soft edges. */
 export const shadows = (thin = false) => /* glsl */ `
@@ -188,7 +190,11 @@ float lxShadow(vec3 p, vec3 n) {
   float k = .5 / c.w, s, t = turn * 6.283185, lift = .012 + texel * (.35 + .8 * (abs(slope.x) + abs(slope.y))); vec2 v = vec2(cos(t), sin(t)) * (r * inversesqrt(many)), w = vec2(-v.y, v.x);
   // at: the place in the map and its height, ox and oy: one step along the disc and across.
   vec3 at = vec3((q.xy - c.xy) * k + .5, (c.z - q.z - lift) * ${glsl(1 / DEEP)}), ox = vec3(v * k, dot(v, slope) * -${glsl(1 / DEEP)}), oy = vec3(w * k, dot(w, slope) * -${glsl(1 / DEEP)});
-  ${[0, 1, 2].map((map) => `${['if (first)', 'else if (second)', 'else'][map]} { s = ${looks(map, 0, thin ? 2 : 5)};${thin || map > 1 ? '' : ` if (many > 5.) s += ${looks(map, 5, 9)};`} }`).join('\n  ')}
+  ${windows && !thin ? `s = 0.; vec2 e = vec2(1., 0.);
+  for (int i = 0; i < 9; i++) {
+    if (float(i) >= many) break; vec3 l = at + (ox * e.x + oy * e.y) * sqrt(float(i) + .5); e = mat2(${glsl(Math.cos(2.399963))}, ${glsl(Math.sin(2.399963))}, ${glsl(-Math.sin(2.399963))}, ${glsl(Math.cos(2.399963))}) * e;
+    if (first) s += texture(directionalShadowMap[0], l); else if (second) s += texture(directionalShadowMap[1], l); else s += texture(directionalShadowMap[2], l);
+  }` : [0, 1, 2].map((map) => `${['if (first)', 'else if (second)', 'else'][map]} { s = ${looks(map, 0, thin ? 2 : 5)};${thin || map > 1 ? '' : ` if (many > 5.) s += ${looks(map, 5, 9)};`} }`).join('\n  ')}
   return mix(s / many, other, part);
 }
 #else
