@@ -9,7 +9,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: windows-${{ github.ref }}
+  group: windows-${{ github.sha }}
   cancel-in-progress: true
 
 jobs:
@@ -52,7 +52,7 @@ jobs:
       - run: npm ci
       - run: npx vite build --minify false
       - run: npm install --no-save --no-package-lock --ignore-scripts playwright-core@1.66.1 --prefix try
-      - run: node try/game.mjs "dist:dist#${{ matrix.place }}" try/game 240
+      - run: node try/game.mjs "dist:dist#${{ matrix.place }}" try/game 150
       - uses: actions/upload-artifact@v5
         if: always()
         with:
