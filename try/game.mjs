@@ -5,6 +5,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { extname, join } from 'node:path';
+import { gzipSync } from 'node:zlib';
 // url: an address, or dist:<folder>#<place> for a build of this branch.
 let [, , url, out, most = '240', starts = '2'] = process.argv; const rest = (ms) => new Promise((r) => setTimeout(r, ms)), slow = process.env.SLOW; mkdirSync(out, { recursive: true });
 if (url.startsWith('dist:')) {
@@ -48,6 +49,8 @@ for (let n = 1; n <= +starts; n++) {
   p.on('pageerror', (e) => console.log('ERROR', e.message.slice(0, 200)));
   p.on('console', (m) => { if (/error|warning/.test(m.type()) && !/404/.test(m.text())) console.log('page:', m.text().slice(0, 200)); });
   const cdp = await c.newCDPSession(p); await cdp.send('Profiler.enable'); await cdp.send('Profiler.setSamplingInterval', { interval: 5000 }); await cdp.send('Profiler.start');
+  // What the whole browser does in the first half minute.
+  if (n === 1 && !slow) { const parts = []; cdp.on('Tracing.dataCollected', ({ value }) => parts.push(...value)); cdp.once('Tracing.tracingComplete', () => writeFileSync(`${out}/trace.json.gz`, gzipSync(JSON.stringify(parts.filter((e) => e.ph === 'M' || (e.dur ?? 0) > 20000 || (e.ph !== 'X' && /mark/i.test(e.cat))))))); await cdp.send('Tracing.start', { transferMode: 'ReportEvents', traceConfig: { includedCategories: ['toplevel', 'gpu', 'cc', 'viz', 'blink', 'ipc', 'mojom', 'devtools.timeline', 'blink.user_timing', 'renderer.scheduler', 'sequence_manager', 'base', 'v8'] } }); setTimeout(() => cdp.send('Tracing.end').catch(() => {}), 32000); }
   const t0 = Date.now(); await p.goto(url, { waitUntil: 'commit' });
   let riding = 0, flying = 0;
   while (Date.now() - t0 < +most * 1000) {
