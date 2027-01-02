@@ -204,5 +204,11 @@
   {"at": [42.3959564, -83.0569222], "source": "https://www.openstreetmap.org/way/545397880", "sure": 0.85,
     "wall": "brick", "color": "#895046", "trim": "#cebba3", "floors": 2, "height": 8.4, "windows": "punched", "top": "parapet", "ground": {"wall": "stone", "color": "#b0a186"} },
   {"at": [42.396021, -83.0569881], "source": "https://www.openstreetmap.org/way/545397879", "sure": 0.85,
-    "wall": "brick", "color": "#b38e65", "trim": "#eee0bf", "floors": 2, "height": 7.8, "windows": "piers", "top": "flat" }
+    "wall": "brick", "color": "#b38e65", "trim": "#eee0bf", "floors": 2, "height": 7.8, "windows": "piers", "top": "flat" },
+  {"at": [42.3349282, -83.043078], "source": "https://www.openstreetmap.org/way/921330321 · https://en.wikipedia.org/wiki/Second_Baptist_Church_(Detroit)", "sure": 0.9,
+    "wall": "brick", "color": "#7d4636", "trim": "#cbbd9f", "year": 1914, "windows": "arched", "top": "gable" },
+  {"at": [42.334873, -83.043201], "source": "https://www.openstreetmap.org/way/921330320 · https://en.wikipedia.org/wiki/Second_Baptist_Church_(Detroit)", "sure": 0.85,
+    "wall": "brick", "color": "#7d4636", "trim": "#cbbd9f", "year": 1926, "windows": "punched", "top": "parapet" },
+  {"at": [42.3350003, -83.042905], "source": "https://www.openstreetmap.org/way/921330322 · https://en.wikipedia.org/wiki/Second_Baptist_Church_(Detroit)", "sure": 0.9,
+    "wall": "concrete", "color": "#b9b0a0", "year": 1968, "floors": 4, "windows": "ribbon", "top": "flat" }
 ]

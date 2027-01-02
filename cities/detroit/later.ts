@@ -26,6 +26,15 @@ export default [
     name: 'Ambassador Bridge', lat: 42.312173, lon: -83.074197, look: 334.4, high: true,
     spots: [[0, -282, 14], [0, 282, 14]],
   }),
+  // Riverside Park's ball field. Aerials show plain grass up to the service roads and a skinned infield.
+  { name: 'Riverside Park', lat: 42.31525, lon: -83.0782, build: () => new THREE.Group(),
+    floor() {
+      const lot = [-31,-20, 84,-122, 127,-8, 11,77], f = { x: 0, z: 0, dx: 1, dz: 0 };
+      return { x: 0, z: 0, own: [lot], kerbs: [], slabs: [
+        { p: ngon(20, 24, 17, 37).flat(), rgb: 0xa98a68, kind: 3, f, up: .04, clear: true },
+        { p: lot, rgb: 0x758e46, kind: 2, f, up: .04, clear: true },
+      ] };
+    } },
   ...from(() => import('./places/monroe'), 540, {
     name: 'Greektown', lat: 42.335107, lon: -83.0421024, look: 330,
     frontage: { width: 0, noParking: 38, free: [[-26, 0, 11], [-7, 0, 11], [12, 0, 11], [31, 0, 11]],
