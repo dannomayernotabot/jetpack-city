@@ -295,6 +295,8 @@ export class World {
         this.asked.delete(key);
         // A rider can stay on this street long after the flight ends.
         const measured = survey & ~(d.missing ?? 0);
+        // A card that waits for its shaders may show no picture for longer than that, and the camera is still on its way.
+        if (this.rising) this.settled = performance.now() + 3000;
         if (this.dead || (repair && (old !== this.tiles.get(key) || (!measured && performance.now() > this.settled && !this.outOfSight(d, camera!))))) { d.map?.close(); return; }
         this.put(d, rider);
       }).catch((e) => {
