@@ -21,7 +21,7 @@ for (const r of mine) {
     const gl = window.gl, now = () => performance.now(), sh = (t, s) => { const x = gl.createShader(t); gl.shaderSource(x, s); gl.compileShader(x); gl.getShaderParameter(x, gl.COMPILE_STATUS); return x; };
     const t0 = now(), v = sh(gl.VERTEX_SHADER, r.vs), f = sh(gl.FRAGMENT_SHADER, r.fs), t1 = now(), g = gl.createProgram();
     gl.attachShader(g, v); gl.attachShader(g, f); for (const [i, n] of r.bind ?? []) gl.bindAttribLocation(g, i, n);
-    gl.linkProgram(g); const ok = gl.getProgramParameter(g, gl.LINK_STATUS), t2 = now(), log = ok ? '' : (gl.getProgramInfoLog(g) || gl.getShaderInfoLog(f) || gl.getShaderInfoLog(v) || '').slice(0, 300);
+    gl.linkProgram(g); const ok = gl.getProgramParameter(g, gl.LINK_STATUS), t2 = now(), log = ok ? '' : (gl.getShaderInfoLog(f) || gl.getShaderInfoLog(v) || gl.getProgramInfoLog(g) || '').slice(0, 900);
     const draws = {}; let hlsl = [0, 0];
     if (ok) {
       gl.useProgram(g); let unit = 0; const n = gl.getProgramParameter(g, gl.ACTIVE_UNIFORMS);
