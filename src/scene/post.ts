@@ -134,12 +134,12 @@ export class Post {
     r.getContext().flush(); // or all of it would lie in the browser until the first picture
   }
 
-  /** What is nearby but out of sight, one thing at a time. Direct3D builds shaders in one line, and the browser itself stands still when it needs one of its own behind dozens of ours. first: what to begin with. */
+  /** What is nearby but out of sight, one thing at a time. Direct3D builds shaders in one line, and the browser itself stands still when it needs one of its own behind dozens of ours. The ground alone may take a minute, so the rest goes past it. first: what to begin with. */
   async trickle(near: THREE.Scene, camera: THREE.Camera, first: THREE.Object3D) {
     const r = this.renderer, gl = r.getContext(), all = new Map<string, THREE.Mesh>(), n = ++this.trickles;
     for (const part of [first, near]) part.traverse((o) => { if (o instanceof THREE.Mesh) for (const m of [o.material].flat() as THREE.Material[]) { const k = m.uuid + kindOf(o); if (!all.has(k)) all.set(k, o); } });
     for (const o of all.values()) {
-      do await rest(16); while (n === this.trickles && !gl.isContextLost() && this.built < 1);
+      do await rest(16); while (n === this.trickles && !gl.isContextLost() && this.programs.filter((p) => !p.isReady()).length > 1);
       let top: THREE.Object3D = o; while (top.parent) top = top.parent;
       if (n !== this.trickles || gl.isContextLost()) return;
       if (top !== near) continue;
