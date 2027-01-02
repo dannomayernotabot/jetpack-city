@@ -228,6 +228,8 @@ export async function planBridges(tx: number, ty: number, unit: number, tiles: M
     const had = list.map(() => -Infinity), clear = list.map((c) => {
       const need = room(n.ways[c.up], c.low);
       if (drop.has(c.low) || drop.has(n.ways[c.up])) return 0;
+      // A path under a railway dips below it. Lifting a yard full of switches would tear the tracks apart.
+      if (!pathsBelow && c.deck < 0 && c.low.tunnel && !c.low.rank && n.ways[c.up].rank === RAIL) return 0;
       // A street that begins where the bridge ends does not pass below it. And where a ramp leaves another deck, it can't be high above it yet.
       if (c.deck < 0) return !c.low.tunnel && !overStreet.has(n.ways[c.up]) && n.toLand(c.up, (c.from + c.to) / 2) < c.low.half ? 0 : need;
       const far = from === n ? n.apart(c.up, c.from, c.deck, c.s, 130) * 0.045 : Infinity;
