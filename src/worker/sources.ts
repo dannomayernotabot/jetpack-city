@@ -12,10 +12,14 @@ const HEIGHTS = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium', LASER
 /** Keep the feature, but don't use an ownership note or access warning as its name. */
 const ownership = /^\s*(?:owned\s+by|property\s+of)\b/i;
 const warning = /^\s*do\s+not\b/i;
+/** Street names that OpenStreetMap misspells. Correct them there too, and then drop the line here. */
+const misspelled = new Map([['Amado-Bello Way', 'Ahmadu Bello Way']]); // Jos
 const restricted = /^\s*private(?:\s+(?:property|beach|road|drive(?:way)?|access|parking|land|residence|trail))?\s*(?:$|[.!,:–—-])/i;
 export function mapTags(q: VectorTileFeature['properties']): VectorTileFeature['properties'] {
   const name = q.name;
   if (typeof name !== 'string') return q;
+  const right = misspelled.get(name);
+  if (right) return { ...q, name: right, 'name:latin': right, name_en: right };
   const prefix = ownership.exec(name);
   if (!prefix && !warning.test(name) && !restricted.test(name)) return q;
   // A shop can trade under a warning or an unfinished phrase. Never print an owner.

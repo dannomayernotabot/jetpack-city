@@ -63,9 +63,9 @@ A fresh agent got only the thirteen numbered pictures of this folder's own ride,
 Each stop was looked at from the saddle and from above, by day and by night, after the last change. The four roundabouts were also watched from straight above for ten seconds with traffic: nothing drives over an island.
 
 - Start, Ahmadu Bello Way 9.92092, 8.88957, look 6: the tower ahead.
-- Terminus Roundabout 9.92115, 8.889672, look 357, beside the traffic island and not behind it. Terminus Market 9.92098, 8.8919, look 135: stalls before the ruin. Old Main Market 9.91962, 8.89222, look 15: the front and the tower.
+- Terminus Roundabout 9.92119, 8.88974, look 345, on the east pavement, so that no bus stops before the tower. Terminus Market 9.92098, 8.8919, look 135: stalls before the ruin. Old Main Market 9.91962, 8.89222, look 15: the front and the tower.
 - Old Bukuru Park 9.9246, 8.88818, look 0. Ali Kazaure Mosque 9.92907, 8.888, look 8. Jos Museum 9.913677, 8.886261, look 94.
-- Farin Gada Market 9.958704, 8.866956, look 69. University of Jos Library 9.965137, 8.882188, look 5, on the level ground before the covered way.
+- Farin Gada Market 9.958662, 8.866972, look 69, on the right-hand side of the road. University of Jos Library 9.965137, 8.882188, look 5, on the level ground before the covered way.
 - Old Airport Roundabout 9.87625, 8.87358, look 18, so that the rider stands beside the monument and not before it. Air Force Roundabout 9.87121, 8.8867, look 176. Rayfield Resort 9.840897, 8.913729, look 112. Shere Hills 9.9229, 8.93715, look 88.
 
 Ordinary streets, seen from the saddle and from above: Ahmadu Bello Way 9.92052, 8.88952. Terminus 9.92138, 8.88985. Market lane 9.92096, 8.89187. Lane north of the old market 9.92094, 8.89316. Bauchi Road 9.92107, 8.89068. Farin Gada Road 9.95872, 8.867. Old Airport Road 9.87121, 8.8867. Rayfield shore 9.840879, 8.913875.
