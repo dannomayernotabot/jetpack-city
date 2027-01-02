@@ -166,7 +166,7 @@ async function board(turn: number) {
     try {
       const on = await rider.mount();
       if (inside) { inside = false; seat(true, false); ui.view(true); }
-      if (on && turn === turnOfCity) post.prepare(far, farCamera, near, camera, rider.rig);
+      if (on && turn === turnOfCity) { post.prepare(far, farCamera, near, camera, rider.rig, twice); if (twice) void post.trickle(near, camera, rider.rig); }
       if (mode === 'riding') soon(2000, strap);
       return;
     } catch (e) { console.warn('rider', e); }
@@ -412,12 +412,15 @@ async function load({ result, aim, surf: out, ...place }: Place) {
     if (turn !== turnOfCity) { world.close(); return; }
     near.add(world.group);
     const flakes = world.region.snow ? new Flurries() : undefined;
-    const drawn = post.rehearse(near, camera, world.samples, flakes ? [flakes.cloud, flakes.smoke, flakes.breath] : []);
+    const rehearse = () => post.rehearse(near, camera, world.samples, flakes ? [flakes.cloud, flakes.smoke, flakes.breath] : []);
+    let drawn = twice ? null : rehearse();
     // One thing after the other. While all hands of a slow computer build shaders, all of them at once would take the page seconds.
     const eye = new Eye(), props = new Props(world, eye), breath = () => new Promise((ok) => setTimeout(ok, 0)); await breath();
     const life = new Life(world, props, eye); await breath();
     const signs = new Signs(world), sights = new Landmarks(marks, sound, world.region.snow ? capLandmark : undefined, waiting); await breath();
     if (turn !== turnOfCity) { flakes?.close(); props.close(); life.close_(); signs.close(); sights.close(); world.close(); return; }
+    // The signs ask the browser for fonts, and on Windows the answer takes seconds once the large shaders are on their way.
+    drawn ??= rehearse();
     const now: City = { place, world, props, trim: new Trimmings(world), turf: new Turf(world, near, renderer), strewn: new Strewn(world), life, signs, marks: sights, horizon: null, extras: [] };
     world.marks = now.marks.top; world.models = now.marks.near; world.arrive = (o) => post.arrive(o, near, camera);
     if (flakes) {

@@ -138,6 +138,21 @@ export class Post {
     r.getContext().flush(); // or all of it would lie in the browser until the first picture
   }
 
+  /** What is nearby but out of sight, one thing at a time. Direct3D builds shaders in one line, and the browser itself stands still when it needs one of its own behind dozens of ours. first: what to begin with. */
+  async trickle(near: THREE.Scene, camera: THREE.Camera, first: THREE.Object3D) {
+    const r = this.renderer, gl = r.getContext(), all = new Map<string, THREE.Mesh>(), n = ++this.trickles;
+    for (const part of [first, near]) part.traverse((o) => { if (o instanceof THREE.Mesh) for (const m of [o.material].flat() as THREE.Material[]) { const k = m.uuid + kindOf(o); if (!all.has(k)) all.set(k, o); } });
+    for (const o of all.values()) {
+      do await rest(16); while (n === this.trickles && !gl.isContextLost() && this.built < 1);
+      let top: THREE.Object3D = o; while (top.parent) top = top.parent;
+      if (n !== this.trickles || gl.isContextLost()) return;
+      if (top !== near) continue;
+      const was = r.getRenderTarget(), part = only([o]);
+      r.setRenderTarget(this.full); r.compile(part, camera, near); r.setRenderTarget(was); this.note(part, true);
+    }
+  }
+  private trickles = 0;
+
   private shadows(near: THREE.Scene, camera: THREE.Camera, part: THREE.Object3D) {
     const r = this.renderer;
     // Whatever throws a shadow is drawn with a shader of its own for that, and without haze.
@@ -348,6 +363,7 @@ export class Post {
   /** A landmark first shows which parts move after it has been placed. Prepare their shaders
    * then, so that turning towards it later does not interrupt the ride. */
   moving(group: THREE.Group, scene: THREE.Scene, camera: THREE.Camera) {
+    if (twice) { void this.trickle(scene, camera, group); return; }
     const r = this.renderer, was = r.getRenderTarget();
     r.setRenderTarget(this.full);
     r.compile(group, camera, scene);
