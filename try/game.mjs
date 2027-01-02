@@ -1,7 +1,7 @@
 // node game.mjs <url> <out folder> [seconds at most] [starts]: starts the real game on Direct3D 11 and writes down when the page stood still, which calls held it up and which shaders were late.
 // The second start has the same profile, and with it the browser's shader cache. SLOW=1 ANGLE=metal plays Direct3D on a Mac, see slow.js.
 import pw from 'playwright-core';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { extname, join } from 'node:path';
@@ -49,8 +49,9 @@ for (let n = 1; n <= +starts; n++) {
   p.on('pageerror', (e) => console.log('ERROR', e.message.slice(0, 200)));
   p.on('console', (m) => { if (/error|warning/.test(m.type()) && !/404/.test(m.text())) console.log('page:', m.text().slice(0, 200)); });
   const cdp = await c.newCDPSession(p); await cdp.send('Profiler.enable'); await cdp.send('Profiler.setSamplingInterval', { interval: 5000 }); await cdp.send('Profiler.start');
-  // What the whole browser does in the first half minute.
-  if (n === 1 && !slow) { const parts = []; cdp.on('Tracing.dataCollected', ({ value }) => parts.push(...value)); cdp.once('Tracing.tracingComplete', () => writeFileSync(`${out}/trace.json.gz`, gzipSync(JSON.stringify(parts.filter((e) => e.ph === 'M' || (e.dur ?? 0) > 20000 || (e.ph !== 'X' && /mark/i.test(e.cat))))))); await cdp.send('Tracing.start', { transferMode: 'ReportEvents', traceConfig: { includedCategories: ['toplevel', 'gpu', 'cc', 'viz', 'blink', 'ipc', 'mojom', 'devtools.timeline', 'blink.user_timing', 'renderer.scheduler', 'sequence_manager', 'base', 'v8'] } }); setTimeout(() => cdp.send('Tracing.end').catch(() => {}), 32000); }
+  // What the whole browser does once the cover is about to go, up to the end.
+  if (n === 1 && !slow) { const parts = []; cdp.on('Tracing.dataCollected', ({ value }) => parts.push(...value.filter((e) => e.ph === 'M' || (e.dur ?? 0) > 20000))); cdp.once('Tracing.tracingComplete', () => writeFileSync(`${out}/trace.json.gz`, gzipSync(JSON.stringify(parts))));
+    setTimeout(() => cdp.send('Tracing.start', { transferMode: 'ReportEvents', traceConfig: { includedCategories: ['toplevel', 'gpu', 'viz', 'base', 'gpu.angle', 'disabled-by-default-gpu.angle', 'blink.user_timing'] } }).catch(() => {}), 50000); setTimeout(() => cdp.send('Tracing.end').catch(() => {}), 92000); }
   const t0 = Date.now(); await p.goto(url, { waitUntil: 'commit' });
   let riding = 0, flying = 0;
   while (Date.now() - t0 < +most * 1000) {
@@ -75,5 +76,7 @@ for (let n = 1; n <= +starts; n++) {
   const twice = r.list.filter((x) => x.drawn['11']); console.log('MARKS built twice:', twice.length, 'of', r.list.length, twice.map((x) => `#${x.i} ${x.name} ${x.size} characters, drawn at ${x.drawn['11']}`).join(' | '));
   console.log('SLOWEST', r.list.filter((x) => (x.done ?? 1e9) - x.at > 1500).sort((x, y) => (y.done ?? 1e9) - y.at - ((x.done ?? 1e9) - x.at)).slice(0, 12).map((x) => `#${x.i} ${x.name} asked ${x.at} took ${x.done ? x.done - x.at : 'never'} drawn ${JSON.stringify(x.drawn)}`).join('\n'));
   await c.close();
+  // The browser keeps what was built only up to a certain size for each shader: the largest pieces that it kept.
+  for (const d of readdirSync(profile, { recursive: true, withFileTypes: true }).filter((d) => d.isDirectory() && /GPUCache|ShaderCache|GpuCache/i.test(d.name))) { const at = join(d.parentPath, d.name), l = readdirSync(at).map((f) => statSync(join(at, f)).size).sort((a, b) => b - a); console.log('MARKS kept in', d.name, l.length, 'files,', l.reduce((a, b) => a + b, 0), 'bytes, the largest', l.slice(0, 12).join(' ')); }
 }
 process.exit(0);
