@@ -68,6 +68,21 @@ The link button copies a link to where you are. You can write such a link by han
 https://dannomayernotabot.github.io/jetpack-city/#47.60932,-122.33942,239,us,Seattle
 ```
 
+## Surfing
+
+Everything about it is in `src/surf/` and is fetched only when somebody goes surfing. Before that the game loads no more than a small file that looks at the shore (`src/surf/anywhere.ts`), and only once you are near open water.
+
+The beach, the houses and the hills behind it are those of the map. The waves are made up. For five famous breaks (`src/surf/breaks.ts`) the place, the direction and the kind of wave are set by hand to resemble the real ones. Anywhere else the map only says where the sea is, so the height and the shape of the wave are guessed from the part of the world and from the way the shore looks. The same beach always gets the same kind of wave. All rivals and contests are invented.
+
+A link to the water looks like any other, with `~surf=` behind the direction and then `snapper`, `jeffreys`, `pipeline`, `teahupoo`, `nazare`, or `here` for the waves in front of that spot. The water is a page of its own in the browser's history, so “back” leads to the beach.
+
+| Where | What |
+| --- | --- |
+| `src/surf/visit.ts` | From an address or a beach to the water in front of it |
+| `src/surf/session.ts` | One visit: waiting, riding, judges, contest |
+| `src/surf/wave.ts`, `src/surf/ride.ts` | The shape of the wave, and how the board moves on it |
+| `src/surf/score.ts`, `src/surf/contest.ts`, `src/surf/career.ts` | Tricks and points, heats and rivals, stars and the world tour |
+
 ## Building and testing
 
 `npm run build` writes a static site to `dist/` that you can put on any web host. `npm test` runs the unit tests. With the dev server running on port 5199 (`npm run dev -- --port 5199`) and Chrome installed, `node test/ride.mjs seattle` takes a short ride and saves pictures of it in `shots/`.

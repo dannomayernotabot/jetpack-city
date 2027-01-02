@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { choose, kindOf } from '../src/guide';
-import { CITIES, readHash, sift, STOPS, stopsNear, writeHash } from '../src/places';
+import { CITIES, readHash, sift, STOPS, stopsNear, WAVES, writeHash } from '../src/places';
 import { distance } from '../src/shared/geo';
+import { BREAKS } from '../src/surf/breaks';
 import { regionFor } from '../src/shared/region';
 import { BIT, BITS_ACROSS } from '../src/shared/types';
 import { settle } from '../src/worker/buildings';
@@ -163,5 +164,22 @@ describe('boxes on the houses', () => {
       expect(Math.floor(((out[i * BIT] + out[i * BIT + 3]) / 2 / 1000) * BITS_ACROSS)).toBe(Math.floor((s % n) / BITS_ACROSS));
       expect(out[i * BIT + 6] < 0.035).toBe(s >= n);
     }
+  });
+});
+
+describe('surf breaks in the menu', () => {
+  it('are the five that there are, each at its own beach', () => {
+    expect(WAVES.map((w) => w.surf)).toEqual(BREAKS.map((b) => b.id));
+    for (const b of BREAKS) { const w = WAVES.find((o) => o.surf === b.id)!; expect([w.name, w.cc, w.lat, w.lon, w.look]).toEqual([b.name, b.cc, b.beach.lat, b.beach.lon, b.beach.look]); }
+  });
+  it('have an address of their own that leads to the beach and out again', () => {
+    for (const { more: _, also: _2, ...w } of WAVES) expect(readHash(writeHash(w))).toMatchObject({ ...w, lat: expect.closeTo(w.lat, 5), lon: expect.closeTo(w.lon, 5) });
+    const plain = writeHash({ ...WAVES[0], surf: undefined });
+    expect(plain).not.toContain('surf');
+    expect(readHash(plain)).not.toHaveProperty('surf');
+  });
+  it('keep the aim of a link, and let no strange text through', () => {
+    expect(readHash('#1.5,2.5,90!~10~20~3~surf=today,us,X')).toMatchObject({ aim: [10, 20, 3], surf: 'today', look: 90 });
+    for (const bad of ['surf=', 'surf=<b>', 'surf=a b', 'surf=' + 'a'.repeat(5001)]) expect(readHash(`#1.5,2.5,90!~${bad},us,X`)).not.toHaveProperty('surf');
   });
 });

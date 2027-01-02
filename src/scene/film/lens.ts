@@ -5,6 +5,9 @@ import { Pair, Pass, SOUND, WHERE } from './kit';
 const EYE = 'uniform highp sampler2D tEye;';
 const LEVELS = 6;
 
+/** How long the shutter stays open: 1 is as long as on a ride through town, where the street rushes past in streaks. At 0 nothing is blurred, as in a film of a surfer, where every drop stands still. */
+export const shutter = { value: 1 };
+
 /** Measures how bright the picture is, and collects the glow of whatever is much too bright for the film. */
 export class Eye {
   readonly pair = new Pair({ type: THREE.HalfFloatType, depthBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });

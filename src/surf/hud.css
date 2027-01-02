@@ -1,0 +1,377 @@
+/* Over the water. Same hand as style.css: white glass for what one reads, white letters with a soft shadow for what runs along. Loud is only what has been earned. */
+.surf { --t: max(var(--edge), env(safe-area-inset-top)); --r: max(var(--edge), env(safe-area-inset-right)); --b: max(var(--edge), env(safe-area-inset-bottom)); --l: max(var(--edge), env(safe-area-inset-left)); --gold: #ffb21f; --dark: #181d26; --night: 0 1px 2px rgb(10 16 26 / .7), 0 0 16px rgb(10 16 26 / .5); --loud: 0 0 2px rgb(10 16 26 / .9), 0 1px 3px rgb(10 16 26 / .85), 0 2px 18px rgb(10 16 26 / .7); font-variant-numeric: tabular-nums; }
+.surf :is(ol, ul, dl, dd, p, h2, h3) { margin: 0; padding: 0; list-style: none; font: inherit; }
+.surf i, .surf em { font-style: normal; }
+/* The bike's own display makes room. */
+.surfing :is(#spot, #pace, #keys, #help, #pads, #arrive, #tip, #guide) { display: none !important; }
+#bar { transition: opacity .2s, visibility 0s; }
+.surf-live:not(.surf-card) :is(#bar, #labels) { opacity: 0; visibility: hidden; }
+
+/* While riding. */
+.surf .water { position: fixed; inset: 0; z-index: 2; color: #fff; pointer-events: none; text-shadow: var(--night); transition: opacity .25s; }
+.surf.covered .water { opacity: 0; visibility: hidden; }
+/* Hardly there, or every sky turns grey: on a white cloud the letters have a shadow of their own. */
+.surf .shade { position: absolute; inset: 0 0 auto; height: 120px; background: linear-gradient(rgb(10 18 30 / .14), transparent); opacity: 0; transition: opacity .5s; }
+.surf .riding .shade { opacity: 1; }
+.surf .points, .surf .fast { text-shadow: var(--loud); }
+.surf .top { position: absolute; top: var(--t); left: 0; right: 0; display: grid; justify-items: center; }
+.surf .tally { display: flex; align-items: center; gap: 12px; height: 54px; }
+.surf .dial { position: relative; display: grid; place-items: center; width: 52px; height: 52px; border-radius: 50%; background: rgb(12 20 32 / .6); text-shadow: none; transition: box-shadow .4s; }
+.surf .dial svg { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); stroke-width: 4; }
+.surf .dial .bed { stroke: rgb(255 255 255 / .28); }
+.surf .dial .flow { stroke: #fff; transition: stroke-dashoffset .25s, stroke .3s; }
+.surf .dial b { margin-top: -9px; font-size: 16.5px; line-height: 1; font-weight: 720; letter-spacing: -.03em; }
+.surf .dial small { position: absolute; bottom: 11px; font-size: 10px; line-height: 1; font-weight: 600; }
+.surf .multi .dial .flow, .surf .full .dial .flow { stroke: var(--gold); }
+.surf .full .dial { box-shadow: 0 0 0 3px rgb(255 178 31 / .35), 0 0 26px 4px rgb(255 178 31 / .6); animation: surf-breathe 1s ease-in-out infinite alternate; }
+@keyframes surf-breathe { to { box-shadow: 0 0 0 5px rgb(255 178 31 / .2), 0 0 34px 10px rgb(255 178 31 / .45); } }
+/* It swells away from the ring. */ .surf .points b { display: block; font-size: 46px; line-height: 1; font-weight: 660; letter-spacing: -.04em; transform-origin: 0 60%; }
+.surf .chained { display: grid; justify-items: center; margin-top: 6px; }
+.surf .chain { display: flex; justify-content: center; gap: 7px; height: 30px; padding: 0 14px; border-radius: 10px; background: rgb(12 20 32 / .55); text-shadow: none; font-size: 15px; line-height: 29px; font-weight: 580; letter-spacing: -.008em; white-space: nowrap; }
+.surf .chain i { opacity: .75; font-weight: 500; }
+.surf .chain .new { color: #ffd27a; font-weight: 680; animation: surf-pop .28s var(--ease); }
+.surf .hold { display: block; width: calc(100% - 20px); min-width: 120px; height: 4px; margin-top: -4px; border-radius: 4px; overflow: hidden; background: rgb(255 255 255 / .22); }
+.surf .hold i { display: block; height: 100%; border-radius: 4px; background: var(--gold); transform-origin: 50% 0; }
+.surf .soon .hold i { background: #ff7a5c; }
+.surf .soon .chain { animation: surf-blink .32s ease-in-out infinite alternate; }
+.surf .kept .hold, .surf .lost .hold { visibility: hidden; }
+.surf .kept .chain { color: #ffd27a; animation: surf-kept .6s var(--ease) both; }
+.surf .lost .chain { animation: surf-lost .6s ease-in both; text-decoration: line-through; }
+@keyframes surf-pop { from { transform: scale(1.35); } }
+@keyframes surf-blink { to { opacity: .55; } }
+@keyframes surf-kept { 30% { transform: scale(1.12); opacity: 1; } to { transform: translateY(-34px) scale(.7); opacity: 0; } }
+@keyframes surf-lost { to { transform: translateY(40px) rotate(3deg); opacity: 0; } }
+
+/* Below the points and above the surfer: one thing at a time. */
+.surf .slot { container-type: inline-size; position: relative; width: min(760px, 100vw - 24px); height: 0; margin-top: 10px; }
+.surf .slot > p { text-shadow: var(--loud); position: absolute; top: 0; left: 0; right: 0; display: grid; justify-items: center; text-align: center; transform-origin: 50% 0; }
+.surf .shout { --size: 30px; font-size: min(var(--size), calc(100cqw / var(--letters, 10) / .55)); line-height: 1.05; transform: rotate(var(--tilt, 0deg)); animation: surf-shout .34s var(--ease); }
+.surf .shout strong { font-weight: 760; font-style: italic; letter-spacing: -.035em; white-space: nowrap; }
+.surf .shout span { font-size: max(.56em, 17px); font-weight: 680; letter-spacing: -.02em; }
+.surf .shout.gone { opacity: 0; transform: translateY(-34px) scale(.6); transition: opacity .2s, transform .26s ease-in; }
+.surf .wow1 { --size: 42px; }
+.surf .wow2 { --size: 60px; }
+.surf .wow2 strong, .surf .wow3 strong { color: var(--gold); text-shadow: 0 2px 0 rgb(90 40 0 / .9), 0 0 3px rgb(60 26 0 / .9), 0 3px 18px rgb(10 16 26 / .75); }
+.surf .wow3 { --size: 80px; animation: surf-shout3 .5s var(--ease); }
+.surf .wow3 strong { padding: 0 .12em; background: linear-gradient(#fff3c4 12%, #ffc53d 48%, #ff8a3d 92%); -webkit-background-clip: text; background-clip: text; color: transparent; text-shadow: none; filter: drop-shadow(0 0 1px rgb(80 26 0 / .9)) drop-shadow(0 2px 0 rgb(110 36 0 / .85)) drop-shadow(0 4px 14px rgb(10 16 26 / .7)); }
+.surf .wow3::before { content: ""; position: absolute; z-index: -1; left: 50%; top: 50%; width: 8.4em; height: 3.4em; margin: -1.7em 0 0 -4.2em; background: repeating-conic-gradient(from 3deg, rgb(255 214 120 / .7) 0 7deg, transparent 7deg 18deg); -webkit-mask: radial-gradient(closest-side, transparent 30%, #000 52%, transparent); mask: radial-gradient(closest-side, transparent 30%, #000 52%, transparent); animation: surf-burst .7s var(--ease) both; }
+@keyframes surf-shout { from { opacity: 0; transform: scale(1.7) rotate(var(--tilt, 0deg)); } }
+@keyframes surf-shout3 { from { opacity: 0; transform: scale(2.6) rotate(calc(var(--tilt, 0deg) * 3)); } 45% { opacity: 1; transform: scale(.94) rotate(var(--tilt, 0deg)); } 70% { transform: scale(1.04) rotate(var(--tilt, 0deg)); } }
+@keyframes surf-burst { from { transform: scale(.3); opacity: 0; } 50% { opacity: 1; } }
+.surf .inside .shout { visibility: hidden; }
+
+/* In the tube: the longer, the larger and the brighter. */
+.surf .tube { --deep: 0; }
+.surf .tube::before { content: ""; position: absolute; z-index: -1; left: 50%; top: -30px; width: 380px; height: 170px; margin-left: -190px; background: radial-gradient(closest-side, rgb(120 240 255 / .55), rgb(120 240 255 / 0)); opacity: calc(.25 + var(--deep) * .75); transform: scale(calc(.6 + var(--deep) * .55)); }
+.surf .tube > span { display: flex; align-items: baseline; justify-content: center; transform: scale(calc(.72 + var(--deep) * .5)); transform-origin: 50% 0; }
+.surf .tube b { font-size: 84px; line-height: .95; font-weight: 740; letter-spacing: -.055em; min-width: 1.5em; text-align: right; }
+.surf .tube i { min-width: 1.1em; margin-left: 4px; font-size: 32px; font-weight: 640; text-align: left; }
+.surf .tube small { order: -1; margin-bottom: 2px; color: #fff; text-shadow: var(--loud); font-size: 15px; font-weight: 620; }
+.surf .tube[data-step="1"] { color: #d6fbff; text-shadow: var(--loud), 0 0 26px rgb(120 240 255 / .7); }
+.surf .tube[data-step="2"] { color: #ffe3a1; text-shadow: var(--loud), 0 0 30px rgb(255 200 90 / .85); }
+.surf .tube[data-step="3"] { color: #ffc53d; text-shadow: var(--loud), 0 0 34px rgb(255 160 40 / 1); }
+.surf .tube[data-step="2"]::before, .surf .tube[data-step="3"]::before { background: radial-gradient(closest-side, rgb(255 190 70 / .6), rgb(255 190 70 / 0)); }
+.surf .tube[data-step="3"] b { animation: surf-throb .36s ease-in-out infinite alternate; }
+@keyframes surf-throb { to { transform: scale(1.06); } }
+
+.surf .up b { font-size: 64px; line-height: 1; font-weight: 740; font-style: italic; letter-spacing: -.045em; }
+.surf .up span { display: flex; align-items: center; gap: 9px; margin-top: 3px; font-size: 19px; font-weight: 640; }
+.surf .up span span { margin: 0; }
+.surf .up em { padding: 2px 11px 3px; border-radius: 14px; background: var(--gold); color: var(--ink); font-size: 16px; font-weight: 680; text-shadow: none; }
+
+.surf .fast { position: absolute; right: max(20px, env(safe-area-inset-right)); bottom: 28px; display: flex; align-items: baseline; gap: 5px; }
+.surf .fast::before { content: ""; position: absolute; z-index: -1; inset: -34px -60px -40px -50px; background: radial-gradient(closest-side, rgb(10 18 30 / .2), rgb(10 18 30 / .1) 50%, transparent); }
+.surf .fast b { font-size: 46px; line-height: 1; font-weight: 600; letter-spacing: -.04em; }
+.surf .fast span { font-size: 14px; font-weight: 550; }
+.surf .water:not(.riding) .fast { display: none; }
+.surf .out { position: absolute; top: var(--t); left: var(--l); display: flex; align-items: center; gap: 4px; height: 38px; padding: 0 13px 0 8px; border-radius: 11px; background: var(--glass); color: #2b323d; box-shadow: var(--raise); font-size: 13.5px; font-weight: 540; text-shadow: none; pointer-events: auto; }
+.surf .out:hover { background: #fff; color: var(--ink); }
+.surf .out svg { color: var(--soft); }
+
+/* Along the bottom: what to press, the moment to stand up, and the wave that is still to come. */
+.surf .strip { position: absolute; left: 50%; bottom: 26px; width: min(600px, 100vw - 420px); height: 40px; margin-left: calc(min(600px, 100vw - 420px) / -2); filter: drop-shadow(0 2px 8px rgb(10 16 26 / .4)); }
+.surf .low { position: absolute; left: 0; right: 0; bottom: 84px; display: grid; justify-items: center; gap: 12px; }
+.surf .hint { width: fit-content; max-width: min(560px, 100vw - 32px); padding: 9px 18px 10px; border-radius: 20px; background: var(--dark); color: #fff; font-size: 15px; line-height: 1.35; font-weight: 560; letter-spacing: -.005em; text-align: center; text-shadow: none; box-shadow: var(--float); animation: surf-rise .3s var(--ease); }
+.surf .hint kbd { min-width: 24px; margin: 0 1px; vertical-align: -1px; height: 24px; border-radius: 7px; font-size: 13px; color: var(--dark); background: #fff; box-shadow: none; }
+@keyframes surf-rise { from { opacity: 0; transform: translateY(8px); } }
+/* In the sky over the wave: what comes up behind the surfer is what one should look at. */
+.surf .gauge { position: fixed; top: calc(var(--t) + 2px); left: 50%; translate: -50%; width: 176px; padding: 9px 9px 7px; border-radius: 19px; background: rgb(12 20 32 / .62); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .14), 0 10px 30px -8px rgb(10 16 26 / .55); text-shadow: none; transition: background .12s, box-shadow .12s; }
+.surf .gauge svg { display: block; width: 100%; height: auto; overflow: visible; stroke-linecap: butt; }
+.surf .gauge .bed { stroke: rgb(255 255 255 / .24); stroke-width: 11; }
+.surf .gauge .good { stroke: #2fb886; stroke-width: 11; }
+.surf .gauge .best { stroke: #b6ffdf; stroke-width: 11; }
+.surf .needle { transform-origin: 100px 96px; stroke: #fff; stroke-width: 3.500; stroke-linecap: round; }
+.surf .needle .tip { fill: #fff; stroke: rgb(12 20 32 / .9); stroke-width: 1.500; }
+.surf .gauge p { display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: -5px; height: 25px; font-size: 16px; white-space: nowrap; font-weight: 640; letter-spacing: -.015em; }
+.surf .gauge kbd { height: 22px; padding: 1px 8px 0; border-radius: 7px; color: var(--dark); background: #fff; box-shadow: none; font-size: 12.5px; }
+.surf .gauge:is([data-when=good], [data-when=best]) { background: #0b6e4f; box-shadow: inset 0 0 0 1px rgb(255 255 255 / .3), 0 0 0 4px rgb(47 184 134 / .5), 0 0 34px 6px rgb(47 184 134 / .6); }
+.surf .gauge:is([data-when=good], [data-when=best]) p { transform: scale(1.14); }
+.surf .gauge:is([data-when=good], [data-when=best]) kbd { background: var(--gold); }
+.surf .gauge[data-when=good] .good { stroke: #5fe0b0; }
+
+/* The heat: all of it while waiting, one line while riding. */
+.surf .heat { --row: 30px; position: absolute; top: calc(var(--t) + 48px); left: var(--l); width: 326px; padding: 9px 7px 8px; border-radius: 14px; background: var(--glass); color: var(--ink); box-shadow: var(--raise); text-shadow: none; }
+.surf .heat header { display: flex; align-items: baseline; gap: 9px; padding: 0 9px 7px; font-size: 13px; color: var(--soft); white-space: nowrap; }
+.surf .heat .clock { font-size: 21px; line-height: 1.1; font-weight: 660; letter-spacing: -.025em; color: var(--ink); }
+.surf .heat .clock.soon { color: #b3341f; }
+.surf .heat .left { margin-left: auto; }
+.surf .heat .rank { display: none; }
+.surf .heat ol { position: relative; height: calc(var(--row) * var(--rows, 4)); }
+.surf .heat li { position: absolute; inset: 0 0 auto; display: flex; align-items: center; gap: 8px; height: var(--row); padding: 0 9px; border-radius: 8px; font-size: 13.5px; transition: transform .6s var(--ease); }
+.surf .heat li i { width: 11px; color: var(--soft); font-size: 12.5px; }
+.surf li .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.surf li .name small, .surf td small { margin-left: 6px; font-size: 11px; font-weight: 500; color: var(--soft); }
+.surf li .best { color: var(--soft); font-size: 12.5px; font-weight: 450; white-space: pre; }
+.surf li b { min-width: 40px; text-align: right; font-weight: 620; }
+.surf .heat .you, .surf .result .you { font-weight: 640; color: #095c42; background: rgb(11 110 79 / .1); z-index: 1; }
+.surf .heat .edge::after { content: ""; position: absolute; left: 9px; right: 9px; bottom: -1px; border-bottom: 1.5px dashed rgb(18 26 40 / .28); }
+.surf .heat .hot { animation: surf-hot 1.8s ease-out; }
+@keyframes surf-hot { from { background: rgb(255 178 31 / .7); } }
+.surf .need { margin: 7px 2px 0; padding: 7px 8px; border-radius: 9px; background: var(--dark); color: #fff; font-size: 13.5px; font-weight: 600; text-align: center; }
+.surf .need.safe { background: var(--accent); }
+.surf .riding .heat { display: flex; align-items: center; gap: 2px; width: auto; height: 38px; padding: 0 4px 0 2px; border-radius: 11px; top: var(--t); left: calc(var(--l) + 92px); }
+.surf .riding .heat :is(ol, header span:not(.rank)) { display: none; }
+.surf .riding .heat header { padding: 0 9px 0 10px; }
+.surf .riding .heat .clock { font-size: 16px; min-width: 2.3em; }
+.surf .riding .heat .rank { display: inline; font-weight: 600; }
+@media (max-width: 1180px) and (min-height: 481px) and (min-width: 700px) { .surf .riding .need { display: none; } }
+.surf .riding .need { margin: 0; padding: 5px 11px 6px; }
+@media (max-width: 940px) and (min-width: 721px) and (min-height: 481px) { .surf .heats .gauge { left: calc(var(--l) + 436px); } }
+
+/* Round buttons for the thumb that does not steer. */
+.surf .pad { position: absolute; right: calc(var(--r) + 2px); bottom: calc(var(--b) + 16px); width: 176px; height: 172px; }
+.surf .pad button { position: absolute; display: grid; place-items: center; align-content: center; gap: 1px; width: 74px; height: 74px; border-radius: 50%; color: #fff; font-size: 13.5px; font-weight: 600; line-height: 1.1; background: rgb(16 22 32 / .6); box-shadow: inset 0 0 0 1.5px rgb(255 255 255 / .45); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); text-shadow: none; pointer-events: auto; touch-action: none; }
+.surf .pad svg { width: 22px; height: 22px; }
+.surf .pad .jump { right: 0; bottom: 0; width: 98px; height: 98px; font-size: 16px; }
+.surf .pad .grab { right: 12px; top: -12px; }
+.surf .pad .stall { left: 0; bottom: 2px; }
+.surf .pad button:is(.on, :active) { background: rgb(255 255 255 / .94); color: var(--ink); }
+.surf .pad.now .jump { background: #0b6e4f; box-shadow: inset 0 0 0 2px #b6ffdf, 0 0 0 5px rgb(47 184 134 / .5), 0 0 30px 6px rgb(47 184 134 / .6); }
+.surf .pad.left { right: auto; left: calc(var(--l) + 2px); transform: scaleX(-1); } .surf .pad.left button { transform: scaleX(-1); }
+
+.surf .toast { position: fixed; z-index: 7; top: calc(var(--t) + 58px); left: 50%; width: max-content; max-width: min(520px, 100vw - 32px); transform: translateX(-50%); padding: 11px 20px 12px; border-radius: 22px; background: var(--dark); color: #fff; font-size: 16px; line-height: 1.35; font-weight: 580; letter-spacing: -.008em; text-align: center; text-wrap: balance; box-shadow: var(--float); pointer-events: none; animation: tip .35s var(--ease); }
+.surf .toast.good { background: #0b6e4f; } .surf .toast.bad { background: #a8301c; }
+.surf-live .surf .toast { top: calc(var(--t) + 108px); }
+/* For these two seconds only the needle speaks. */
+.surf .water:has(.gauge:not([hidden])) ~ .toast { visibility: hidden; }
+
+/* Cards. */
+.surf .veil { position: fixed; inset: 0; z-index: 4; display: grid; color: var(--ink); }
+.surf .veil:is(.scored, .podium) { place-items: center; padding: var(--t) var(--r) var(--b) var(--l); background: rgb(14 20 30 / .36); animation: fade .2s; }
+.surf .veil.lobby { pointer-events: none; }
+.surf .veil section { pointer-events: auto; }
+.surf .veil h2 { font-size: 30px; line-height: 1.1; font-weight: 660; letter-spacing: -.03em; text-wrap: balance; }
+.surf .veil h3 { display: flex; align-items: baseline; gap: 8px; font-size: 13.5px; font-weight: 620; letter-spacing: -.005em; }
+.surf .veil h3 small { font-size: 12.5px; font-weight: 450; color: var(--soft); }
+.surf .veil button:focus-visible { outline-offset: 2px; }
+
+/* In the line-up. It lies low, so that the beach and the town stay in view. */
+.surf .dock { align-self: end; justify-self: center; display: grid; grid-template-columns: 318px minmax(0, 1fr); width: min(1120px, 100vw - var(--l) - var(--r)); max-height: calc(100dvh - var(--t) - var(--b) - 60px); margin-bottom: calc(var(--b) + 8px); border-radius: 18px; background: var(--glass); -webkit-backdrop-filter: blur(22px) saturate(1.3); backdrop-filter: blur(22px) saturate(1.3); box-shadow: var(--float); overflow: hidden; animation: surf-dock .5s var(--ease); }
+.surf .dock.still { animation: none; }
+@keyframes surf-dock { from { opacity: 0; transform: translateY(26px); } }
+.surf .intro { display: flex; flex-direction: column; padding: 18px 20px 10px; border-right: 1px solid var(--line); overflow: auto; scrollbar-width: none; }
+.surf .where { font-size: 13px; color: var(--soft); }
+.surf .today { display: flex; flex-wrap: wrap; gap: 2px 17px; margin-top: 6px !important; font-size: 13.5px; font-weight: 560; overflow: hidden; }
+/* A dot between two of them, cut off where a line begins. */
+.surf .today > span { position: relative; } .surf .today > span::before { content: ""; position: absolute; left: -10px; top: calc(50% - 1px); width: 3px; height: 3px; border-radius: 50%; background: var(--faint); }
+.surf .danger { white-space: nowrap; }
+.surf .danger i { display: inline-block; width: 5px; height: 11px; margin-right: 2px; border-radius: 2px; background: rgb(18 26 40 / .16); vertical-align: -1px; transform: skewX(-12deg); }
+.surf .danger i.on { background: #c6452c; } .surf .danger i:last-of-type { margin-right: 7px; }
+.surf .about { margin-top: 6px !important; color: var(--soft); font-size: 13px; line-height: 1.42; text-wrap: pretty; }
+.surf .picks { display: grid; gap: 8px; margin: 14px 0 0; }
+.surf .pick { position: relative; display: flex; align-items: center; gap: 13px; width: 100%; min-height: 56px; padding: 8px 14px 9px; border-radius: 12px; text-align: left; background: #fff; box-shadow: inset 0 0 0 1px rgb(18 26 40 / .14); transition: background .12s, box-shadow .12s; }
+.surf .pick svg { width: 25px; height: 25px; color: var(--accent); }
+.surf .pick span { min-width: 0; }
+.surf .pick strong, .surf .pick small { display: block; }
+.surf .pick strong { font-size: 16px; line-height: 1.25; font-weight: 640; letter-spacing: -.015em; }
+.surf .pick small { font-size: 12.5px; line-height: 1.3; color: var(--soft); }
+.surf .pick:hover { background: #f5f8f7; box-shadow: inset 0 0 0 1px rgb(11 110 79 / .5); }
+.surf .pick.go { background: var(--accent); color: #fff; box-shadow: none; } .surf .pick.go :is(svg, small) { color: rgb(255 255 255 / .92); }
+.surf .pick.go:hover { background: #095c42; }
+.surf .pick em { position: absolute; right: 10px; top: 9px; padding: 1px 8px 2px; border-radius: 9px; background: #ffe0a0; color: #5c3900; font-size: 11.5px; line-height: 1.35; font-weight: 620; }
+.surf .leave { display: inline-flex; align-items: center; align-self: flex-start; gap: 7px; min-height: 34px; margin: auto 0 0 -8px; padding: 0 9px; border-radius: 8px; color: var(--soft); font-size: 13.5px; font-weight: 520; }
+.surf .leave svg { width: 16px; height: 16px; }
+.surf .leave:hover { background: var(--wash); color: var(--ink); }
+.surf .ways { display: flex; align-items: center; justify-content: space-between; margin-top: auto; }
+.surf .ways .leave { margin-block: 0; }
+.surf .hush { display: grid; place-items: center; flex: none; width: 44px; height: 44px; border-radius: 10px; color: var(--soft); }
+.surf .hush[aria-pressed=false] { color: var(--faint); }
+.surf .hush svg { width: 20px; height: 20px; }
+.surf .beside { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.surf .beside > header { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 9px 20px 0 12px; }
+.surf .tabs { display: flex; gap: 2px; }
+.surf .tabs button { position: relative; height: 36px; padding: 0 10px; border-radius: 8px; color: var(--soft); font-size: 14px; font-weight: 560; letter-spacing: -.008em; white-space: nowrap; }
+.surf .tabs button:hover { background: var(--wash); color: var(--ink); }
+.surf .tabs [aria-selected=true] { color: var(--ink); }
+.surf .tabs [aria-selected=true]::after { content: ""; position: absolute; left: 10px; right: 10px; bottom: 1px; height: 2px; border-radius: 2px; background: var(--accent); }
+.surf .stars { display: flex; align-items: center; gap: 5px; font-size: 13.5px; color: var(--soft); white-space: nowrap; }
+.surf .stars b { font-weight: 660; color: var(--ink); }
+.surf .stars svg, .surf .done svg, .surf .star svg, .surf .price svg { width: 17px; height: 17px; fill: var(--gold); stroke: #a86a00; stroke-width: 1.300; }
+.surf .pane { flex: 1 1 278px; min-height: 0; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: rgb(18 26 40 / .2) transparent; padding: 10px 20px 14px; }
+.surf .pane.here { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 352px); gap: 28px; }
+.surf .goals { display: flex; flex-direction: column; }
+.surf .goals ul { display: grid; margin-top: 5px; }
+.surf .goals li { display: flex; align-items: center; gap: 10px; min-height: 31px; font-size: 14px; line-height: 1.3; }
+.surf .goals li > svg { width: 18px; height: 18px; color: #8b93a1; stroke-width: 1.300; }
+.surf .goals li > span { flex: 1; }
+.surf .goals li small { font-size: 12.5px; color: var(--soft); white-space: nowrap; }
+.surf .goals .done > span { color: var(--soft); }
+.surf .records { display: grid; grid-template-columns: repeat(3, auto); justify-content: space-between; gap: 10px; margin-top: auto !important; padding-top: 10px !important; border-top: 1px solid var(--line); }
+.surf .goals.bare .records { margin-top: 8px !important; }
+.surf .records div { display: flex; flex-direction: column; }
+.surf .records dd { font-size: 18px; line-height: 1.25; font-weight: 640; letter-spacing: -.02em; }
+.surf .records dt { font-size: 12.5px; color: var(--soft); }
+.surf .boards { display: flex; flex-direction: column; }
+.surf .rack { display: grid; grid-template-columns: repeat(5, 1fr); gap: 2px; margin: 6px -8px 0; }
+.surf .rack button { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 6px; height: 146px; padding: 8px 2px 7px; border-radius: 11px; font-size: 11.5px; font-weight: 540; letter-spacing: -.025em; transition: background .12s; }
+.surf .rack button > svg { width: auto; max-height: 106px; stroke: none; overflow: visible; filter: drop-shadow(0 3px 4px rgb(18 26 40 / .25)); transition: transform .25s var(--ease); }
+.surf .rack .deck, .surf .rack .gloss { stroke: none; } .surf .rack .gloss { fill: rgb(255 255 255 / .16); } .surf .rack .stringer { stroke: rgb(18 26 40 / .35); stroke-width: .8; } .surf .rack .rim { fill: none; stroke: rgb(18 26 40 / .45); stroke-width: .9; }
+.surf .rack button.seen { background: var(--wash); } .surf .rack button:hover > svg { transform: translateY(-3px); }
+.surf .rack [aria-checked=true] { box-shadow: inset 0 0 0 2px var(--accent); color: #095c42; font-weight: 600; }
+.surf .rack .shut > svg { opacity: .38; filter: grayscale(.7); }
+.surf .price { display: flex; align-items: center; gap: 3px; color: var(--soft); font-weight: 620; } .surf .price svg { width: 14px !important; height: 14px !important; }
+.surf .board { display: grid; gap: 8px; margin-top: 9px; }
+.surf .board .name { font-size: 13px; line-height: 1.35; color: var(--soft); min-height: 2.7em; } .surf .board .name strong { margin-right: 6px; color: var(--ink); font-weight: 620; } .surf .board .name p { display: inline; }
+.surf .bars { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 20px; font-size: 12.5px; color: var(--soft); }
+.surf .bars div { display: flex; align-items: center; justify-content: space-between; gap: 10px; } .surf .bars span { flex: none; width: 92px; height: 5px; border-radius: 4px; overflow: hidden; background: rgb(18 26 40 / .1); }
+.surf .bars i { display: block; height: 100%; border-radius: 4px; background: var(--accent); transform-origin: 0 0; transition: transform .35s var(--ease); }
+
+.surf .tour { display: flex; flex-direction: column; gap: 8px; }
+.surf .season { display: flex; align-items: baseline; gap: 10px; font-size: 13.5px; color: var(--soft); } .surf .season strong { color: var(--ink); font-weight: 640; }
+.surf .season em { padding: 1px 8px 2px; border-radius: 9px; background: #ffe0a0; color: #5c3900; font-size: 12px; font-weight: 620; }
+.surf table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+.surf :is(th, td) { height: 27px; padding: 0 6px; text-align: center; font-weight: 480; }
+.surf th { position: sticky; z-index: 2; top: -1px; background: #f2f7f8; font-size: 12px; line-height: 1.2; font-weight: 540; color: var(--soft); }
+.surf td.stop { color: var(--soft); } .surf td.won { color: #7a4b00; font-weight: 700; }
+.surf .who { text-align: left; white-space: nowrap; } .surf td.who { font-weight: 540; } .surf .n { width: 26px; color: var(--soft); text-align: right; } .surf .sum { text-align: right; } .surf td.sum { font-weight: 620; }
+.surf tbody tr + tr td { border-top: 1px solid var(--line); }
+.surf .next { background: rgb(255 178 31 / .16); } .surf th.next { background: #ffedca; color: #5c3900; }
+.surf tr.you td { background: rgb(11 110 79 / .1); color: #095c42; font-weight: 640; } .surf tr.you td:first-child { border-radius: 8px 0 0 8px; } .surf tr.you td:last-child { border-radius: 0 8px 8px 0; }
+.surf abbr { display: none; }
+.surf th .way { display: block; width: 100%; min-height: 26px; padding: 3px 4px; border-radius: 7px; color: inherit; font: inherit; } .surf th .way:hover { background: #dfe9ec; color: var(--ink); } .surf th.next .way:hover { background: #ffdb9b; }
+.surf .there { display: inline-flex; align-items: center; gap: 2px; height: 28px; margin: -5px 0 -5px auto; padding: 0 6px 0 12px; border-radius: 9px; background: var(--accent); color: #fff; font-size: 13px; font-weight: 600; white-space: nowrap; } .surf .there svg { width: 16px; height: 16px; } .surf .there:hover { background: #095c42; }
+
+.surf .lessons ol { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-top: 4px; }
+.surf .lessons li > svg { display: block; width: 100%; height: auto; border-radius: 11px; stroke-width: 2.200; } .surf .lessons .left { transform: scaleX(-1); }
+.surf .lessons .sky { fill: #cfe6f5; stroke: none; } .surf .lessons .face { fill: #1f86ad; stroke: #fff; stroke-width: 2; }
+.surf .lessons .line { color: #10202e; } .surf .lessons .warm { stroke: #ffb21f; stroke-width: 3; } .surf .lessons circle { fill: #10202e; } .surf .lessons circle.warm { fill: #ffb21f; } .surf .lessons .good { stroke: #0b9a6c; stroke-width: 7; stroke-linecap: butt; } .surf .lessons .dim { stroke: rgb(16 32 46 / .3); stroke-width: 7; stroke-linecap: butt; } .surf .lessons .foam { stroke: #fff; } .surf .lessons .dots { stroke-dasharray: .1 6; stroke-width: 3.500; }
+.surf .lessons strong { display: block; margin-top: 9px; font-size: 14.5px; font-weight: 640; letter-spacing: -.01em; } .surf .lessons li p { margin-top: 1px; font-size: 13px; line-height: 1.55; color: var(--soft); }
+.surf .lessons kbd { min-width: 22px; margin: 0 1px; vertical-align: 1px; } .surf .lessons .fine { margin-top: 13px; padding-top: 11px; border-top: 1px solid var(--line); font-size: 13px; line-height: 1.6; color: var(--soft); }
+
+/* What the judges say, and who won. */
+.surf .sheet-card { display: grid; grid-template: "verdict detail" minmax(0, 1fr) "foot foot" auto / minmax(0, 1fr) minmax(0, 1fr); width: min(760px, 100%); max-height: 100%; border-radius: 18px; background: #fff; box-shadow: var(--float); overflow: hidden; animation: surf-dock .35s var(--ease); }
+.surf .verdict { grid-area: verdict; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 24px 24px 20px; text-align: center; overflow: auto; scrollbar-width: none; }
+.surf .detail { grid-area: detail; display: flex; flex-direction: column; min-height: 0; padding: 20px 22px 12px; border-left: 1px solid var(--line); background: #f8fafb; }
+.surf .sheet-card footer { grid-area: foot; display: flex; justify-content: flex-end; gap: 8px; padding: 11px 14px; border-top: 1px solid var(--line); background: #fff; }
+.surf .primary { display: flex; align-items: center; justify-content: center; gap: 10px; min-width: 168px; height: 46px; padding: 0 22px; border-radius: 12px; background: var(--accent); color: #fff; font-size: 16px; font-weight: 600; letter-spacing: -.01em; } .surf .primary:hover { background: #095c42; }
+.surf .primary kbd { color: #fff; background: rgb(255 255 255 / .18); box-shadow: none; height: 22px; padding: 0 8px; }
+.surf .quiet-button { height: 46px; padding: 0 20px; border-radius: 12px; color: var(--soft); font-size: 15px; font-weight: 540; } .surf .quiet-button:hover { background: var(--wash); color: var(--ink); }
+.surf .verdict .sum { position: relative; margin: 2px 0 12px; } .surf .total { display: block; font-size: 96px; line-height: 1; font-weight: 680; letter-spacing: -.055em; }
+.surf .sum em { position: absolute; left: calc(100% + 8px); top: 16px; padding: 2px 9px 3px; border-radius: 10px; background: #ffe0a0; color: #5c3900; font-size: 12.5px; font-weight: 620; }
+.surf .judges { display: flex; gap: 7px; perspective: 500px; }
+.surf .judges li { position: relative; display: grid; place-items: center; width: 50px; height: 44px; border-radius: 10px; background: var(--dark); color: #fff; font-size: 17px; font-weight: 620; letter-spacing: -.02em; animation: surf-flip .42s calc(.3s + var(--i) * .19s) var(--ease) backwards; }
+@keyframes surf-flip { from { opacity: 0; transform: rotateX(-95deg); } }
+.surf .done .judges .off { background: #eceff2; color: #5a6372; box-shadow: none; } .surf .judges .off { transition: background .25s, color .25s; }
+.surf .judges .off::after { content: ""; position: absolute; left: 9px; right: 9px; top: 50%; height: 2px; margin-top: -1px; border-radius: 2px; background: #b3341f; transform: rotate(-14deg) scaleX(0); transition: transform .25s var(--ease); } .surf .done .judges .off::after { transform: rotate(-14deg); }
+.surf .after { margin-top: 15px !important; font-size: 14px; font-weight: 520; color: var(--soft); text-wrap: balance; }
+.surf .news { display: grid; gap: 6px; } .surf .news:not(:empty) { margin-top: 14px; }
+.surf .news li > svg { width: 17px; height: 17px; } .surf .news li > svg + span { text-align: left; text-wrap: pretty; }
+.surf .news li { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 5px 13px 6px; border-radius: 11px; background: #fff1d1; color: #5c3900; font-size: 14px; line-height: 1.3; font-weight: 600; animation: surf-news .5s var(--ease); }
+/* Opened: it goes on below, if there is no room for all of it. */ .surf .tricks.all { max-height: none; padding-bottom: 16px !important; -webkit-mask-image: linear-gradient(#000 calc(100% - 22px), transparent); mask-image: linear-gradient(#000 calc(100% - 22px), transparent); }
+/* What to do better next time. */ .surf .news .tip { background: #f1f4f6; color: var(--ink); font-weight: 560; }
+@keyframes surf-news { from { opacity: 0; transform: scale(.8); } 60% { transform: scale(1.04); } }
+.surf .facts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 16px; padding-bottom: 14px !important; } .surf .facts dt { font-size: 12.5px; color: var(--soft); } .surf .facts dd { font-size: 16px; line-height: 1.25; font-weight: 620; letter-spacing: -.015em; } .surf .facts small { font-size: 12.5px; font-weight: 480; color: var(--soft); letter-spacing: 0; }
+.surf .detail > header { display: flex; align-items: baseline; justify-content: space-between; padding: 11px 0 5px; border-top: 1px solid var(--line); } .surf .detail header p { font-size: 15px; font-weight: 660; } .surf .detail header small { font-size: 12.5px; font-weight: 480; color: var(--soft); }
+.surf .tricks { flex: 0 1 auto; min-height: 84px; max-height: 190px; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: rgb(18 26 40 / .2) transparent; margin-right: -12px !important; padding-right: 12px !important; }
+.surf .tricks li { display: flex; align-items: baseline; gap: 8px; min-height: 26px; font-size: 14px; } .surf .tricks li span { flex: 1; } .surf .tricks small { font-size: 12.5px; color: var(--soft); } .surf .tricks b { min-width: 48px; text-align: right; font-weight: 560; } .surf .tricks .best { font-weight: 640; color: #095c42; } .surf .tricks :is(.none, .turns) { color: var(--soft); } .surf .tricks .turns b { font-weight: 480; }
+.surf .tricks .more button { height: 26px; margin: 0 -8px; padding: 0 8px; border-radius: 7px; color: #095c42; font-size: 13.5px; font-weight: 560; } .surf .tricks .more button:hover { background: var(--wash); }
+.surf .medal { position: relative; display: flex; align-items: flex-start; justify-content: center; width: 104px; height: 104px; margin-bottom: 14px !important; padding-top: 19px !important; border-radius: 50%; background: #e9edf1; color: var(--ink); animation: surf-news .6s var(--ease); } .surf .medal b { font-size: 62px; line-height: 1; font-weight: 720; letter-spacing: -.05em; } .surf .medal sup { margin: 5px 0 0 2px; font-size: 18px; line-height: 1; font-weight: 640; }
+.surf .place1 { background: radial-gradient(circle at 35% 28%, #ffe9a8, #ffc23d 60%, #eb9a12); color: #4b2c00; } .surf .place2 { background: radial-gradient(circle at 35% 28%, #fff, #d3dbe2 62%, #b0bcc7); } .surf .place3 { background: radial-gradient(circle at 35% 28%, #ffdcbd, #dd9a66 62%, #c07a43); color: #3c1d05; }
+.surf .is-won .medal { box-shadow: 0 0 0 8px rgb(255 178 31 / .22), 0 0 50px 10px rgb(255 178 31 / .5); }
+.surf .verdict .of { margin-top: 4px !important; color: var(--soft); font-size: 14.5px; }
+.surf .result { margin: 6px -9px 0 !important; } .surf .result li { display: flex; align-items: center; gap: 9px; height: 31px; padding: 0 9px; border-radius: 8px; font-size: 14px; } .surf .result i { width: 11px; font-size: 12.5px; color: var(--soft); }
+.surf .detail .tour { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); min-height: 0; } .surf .detail .tour .sheet { overflow: auto; } .surf .detail .stop, .surf .detail .tour th { display: none; } .surf .detail td { height: 25px; }
+.surf .confetti { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+
+/* Smaller windows on a desk. */
+@media (max-width: 1080px) { .surf .dock { grid-template-columns: 282px minmax(0, 1fr); } .surf .pane.here { grid-template-columns: minmax(0, 1fr) minmax(0, 300px); gap: 20px; } .surf .rack button { font-size: 10.5px; } .surf .bars span { width: 66px; } .surf .tabs button { padding: 0 8px; } .surf .lessons ol { gap: 12px; } }
+@media (max-height: 660px) and (min-width: 721px) { .surf .wow3 { --size: 64px; } .surf .wow2 { --size: 52px; } }
+
+/* A phone held upright: everything one reads is above, since thumbs lie on the rest. The card becomes one column. */
+@media (max-width: 720px) and (min-height: 481px) {
+  .surf .out { width: 44px; height: 44px; padding: 0; justify-content: center; border-radius: 50%; } .surf .out span { display: none; } .surf .out svg { width: 21px; height: 21px; color: var(--ink); }
+  .surf .fast { top: calc(var(--t) + 2px); right: calc(var(--r) + 2px); bottom: auto; display: grid; justify-items: end; gap: 0; } .surf .fast b { font-size: 27px; } .surf .fast span { font-size: 11.5px; line-height: 1.2; }
+  .surf .tally { height: 44px; gap: 8px; } .surf .dial { width: 44px; height: 44px; } .surf .dial b { font-size: 15px; margin-top: -8px; } .surf .dial small { bottom: 8px; font-size: 9px; } .surf .points b { font-size: 33px; }
+  .surf .chained { margin-top: 4px; } .surf .chain { font-size: 13.5px; height: 26px; line-height: 25px; gap: 5px; padding: 0 11px; }
+  .surf .strip { top: calc(var(--t) + 82px); bottom: auto; left: var(--l); right: var(--r); width: auto; height: 32px; margin: 0; width: calc(100vw - var(--l) - var(--r)); }
+  .surf .heats .top, .surf .heats .strip, .surf .heats .fast { margin-top: 46px; }
+  .surf .top { padding-bottom: 1px; }
+  .surf .slot { margin: 0; position: absolute; top: 122px; left: 12px; right: 12px; width: auto; }
+  .surf .shout { --size: 25px; } .surf .wow1 { --size: 32px; } .surf .wow2 { --size: 43px; } .surf .wow3 { --size: 52px; }
+  .surf .tube b { font-size: 70px; } .surf .tube i { font-size: 26px; } .surf .up b { font-size: 50px; } .surf .up span { font-size: 17px; margin-top: 1px; }
+  .surf .low { bottom: calc(var(--b) + 214px); } .surf .hint { max-width: calc(100vw - 32px); }
+  .surf .gauge { top: calc(var(--t) + 56px); width: 204px; } .surf .gauge p { font-size: 17px; }
+  .surf .heat { top: var(--t); left: calc(var(--l) + 54px); right: var(--r); width: auto; } .surf .heat .name small { display: none; } .surf .heats:not(.riding) .gauge { top: calc(var(--t) + 214px); }
+  .surf .riding .heat { left: calc(var(--l) + 54px); right: auto; height: 44px; border-radius: 13px; } .surf .riding .need { padding-block: 7px 8px; border-radius: 10px; }
+  .surf:not(.thumbs) .low { bottom: 48px; }
+  .surf .toast, .surf-live .surf .toast { top: calc(var(--t) + 138px); font-size: 15px; } .surf .heats:not(.riding) ~ .toast { top: calc(var(--t) + 216px) !important; } .surf .heats.riding ~ .toast { top: calc(var(--t) + 184px); }
+  .surf .fast::before { display: none; }
+
+  .surf .dock { display: block; position: relative; max-height: min(76dvh, 100dvh - var(--t) - var(--b) - 66px); overflow: auto; overscroll-behavior: contain; scrollbar-width: none; }
+  .surf .intro { display: block; padding: 15px 16px 14px; border: 0; overflow: visible; }
+  .surf .about { font-size: 13.5px; }
+  .surf .ways { position: absolute; top: 8px; right: 8px; flex-direction: row-reverse; margin: 0; } .surf .where { max-width: calc(100% - 130px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .surf .leave { margin: 0; min-height: 44px; } .surf .leave i { display: none; } .surf .leave span { display: inline-block; } .surf .leave span::first-letter { text-transform: uppercase; }
+  .surf .picks { grid-template-columns: 1fr 1fr; } .surf .pick { flex-direction: column; align-items: flex-start; gap: 6px; min-height: 90px; padding: 10px 12px; } .surf .pick em { top: 11px; right: 9px; }
+  .surf .beside { display: block; border-top: 1px solid var(--line); }
+  .surf .beside > header { position: sticky; z-index: 3; top: 0; padding: 4px 16px 4px 6px; background: #f4f8fa; } .surf .tabs { gap: 0; } .surf .tabs button { height: 44px; padding: 0 10px; } .surf .tabs [aria-selected=true]::after { bottom: 5px; }
+  .surf .pane { overflow: visible; padding: 8px 16px 16px; } .surf .pane.here { display: block; } .surf .records { margin-top: 10px !important; } .surf .goals li { min-height: 36px; } .surf .rack button { height: 158px; }
+  .surf .bars span { width: clamp(70px, 24vw, 110px); }
+  .surf .pane.tour .stop span, .surf .detail .stop span { display: none; } .surf .pane.tour abbr { display: inline; } .surf .pane.tour { padding-inline: 8px; } .surf .pane.tour .season { padding: 0 8px; } .surf .pane.tour .stop { padding: 0 3px; } .surf .pane.tour th { top: 52px; }
+  .surf .lessons ol { grid-template-columns: 1fr 1fr; gap: 14px 12px; } .surf .dock:has(.pane.how) .about { display: none; }
+
+  .surf .sheet-card { grid-template: "verdict" auto "detail" minmax(0, 1fr) "foot" auto / minmax(0, 1fr); width: min(430px, 100%); }
+  .surf .verdict { padding: 18px 16px 14px; } .surf .verdict .sum { margin-bottom: 9px; } .surf .total { font-size: 78px; } .surf .after { margin-top: 11px !important; } .surf .news:not(:empty) { margin-top: 10px; }
+  .surf .detail { padding: 13px 16px 8px; border: 0; border-top: 1px solid var(--line); overflow: auto; } .surf .facts { gap: 8px 14px; padding-bottom: 10px !important; } .surf .detail > header { padding-top: 9px; } .surf .tricks { min-height: 0; max-height: none; overflow: visible; }
+  .surf .sheet-card footer { padding: 9px 12px; } .surf .primary { flex: 1; }
+  .surf .medal { width: 84px; height: 84px; padding-top: 15px !important; margin-bottom: 10px !important; } .surf .medal b { font-size: 50px; } .surf .medal sup { font-size: 15px; }
+}
+@media (max-width: 380px) and (min-height: 481px) { .surf .pane.tour .who small { display: none; } .surf .pane.tour :is(th, td) { padding-inline: 4px; } .surf .pane.tour .stop { padding-inline: 2px; } .surf .pane.tour table { font-size: 13px; } .surf .tabs button { padding: 0 8px; } .surf .beside > header { padding-right: 12px; } .surf .riding .heat .rank { display: none; } .surf .rack button { font-size: 11.5px; letter-spacing: -.025em; } .surf .pick { min-height: 84px; padding: 9px 10px; } .surf .verdict h2 { font-size: 25px; } .surf .total { font-size: 68px; } .surf .wow3 { --size: 46px; } }
+
+/* A phone on its side: low, and a thumb in each lower corner. */
+@media (max-height: 480px) {
+  .surf .pane.tour :is(th, td) { padding-inline: 3px; } .surf .pane.tour .who small { display: none; } .surf .pane.tour th { font-size: 11.5px; }
+  .surf .out { width: 44px; height: 44px; padding: 0; justify-content: center; border-radius: 50%; } .surf .out span { display: none; } .surf .out svg { width: 21px; height: 21px; color: var(--ink); }
+  .surf .fast { top: calc(var(--t) + 2px); right: calc(var(--r) + 4px); bottom: auto; } .surf .fast::before { display: none; } .surf .fast b { font-size: 32px; } .surf .fast span { font-size: 13px; }
+  .surf .tally { height: 42px; gap: 8px; } .surf .dial { width: 42px; height: 42px; } .surf .dial b { font-size: 14.5px; margin-top: -8px; } .surf .dial small { bottom: 8px; font-size: 8.5px; } .surf .points b { font-size: 32px; }
+  .surf .chained { margin-top: 2px; } .surf .chain { font-size: 13.5px; height: 25px; line-height: 24px; gap: 5px; padding: 0 11px; } .surf .hold { height: 3px; margin-top: -3px; }
+  .surf .slot { width: calc(100vw - 2 * 120px); margin-top: 6px; }
+  .surf .shout { --size: 22px; } .surf .wow1 { --size: 27px; } .surf .wow2 { --size: 35px; } .surf .wow3 { --size: 42px; } .surf .wow3::before { height: 2.5em; margin-top: -1.25em; } .surf .shout span { font-size: max(.5em, 15px); }
+  .surf .tube b { font-size: 54px; } .surf .tube i { font-size: 21px; } .surf .tube small { font-size: 13px; margin: 0; } .surf .tube > span { transform: scale(calc(.8 + var(--deep) * .25)); } .surf .up span { margin-top: 0; } .surf .up em { font-size: 14px; }
+  /* In one line: below it is his head. */ .surf .up:not([hidden]) { display: flex; align-items: baseline; justify-content: center; gap: 10px; } .surf .up b { font-size: 34px; } .surf .up span { font-size: 17px; }
+  .surf .strip { bottom: calc(max(8px, env(safe-area-inset-bottom)) + 12px); width: calc(100vw - 2 * (var(--r) + 196px)); height: 31px; margin-left: calc(-50vw + var(--r) + 196px); }
+  .surf .low { bottom: calc(max(8px, env(safe-area-inset-bottom)) + 50px); gap: 7px; } .surf .hint { max-width: calc(100vw - 2 * (var(--r) + 190px)); padding: 7px 15px 8px; font-size: 14px; }
+  .surf [data-mode=paddle] .low { bottom: calc(max(8px, env(safe-area-inset-bottom)) + 12px); }
+  .surf .gauge { width: 150px; padding: 7px 8px 5px; border-radius: 16px; } .surf .gauge p { height: 22px; font-size: 14.5px; gap: 6px; } .surf .gauge kbd { height: 20px; padding: 1px 7px 0; } .surf .heats .gauge { left: calc(50% + 165px); }
+  /* A small window on a desk has no thumbs in its corners, and a small phone only one. */
+  .surf:not(.thumbs) .strip { width: min(360px, 92vw); margin-left: calc(min(360px, 92vw) / -2); } .surf:not(.thumbs) .hint { max-width: calc(100vw - 24px); white-space: nowrap; }
+  .surf .pad { bottom: calc(max(8px, env(safe-area-inset-bottom)) + 15px); transform: scale(.9); transform-origin: 100% 100%; } .surf .pad.left { transform: scale(-.9, .9); transform-origin: 0 100%; margin-left: 158px; }
+  .surf .heat { --row: 26px; top: var(--t); left: calc(var(--l) + 52px); width: 300px; } .surf .heat .name small { display: none; } .surf .riding .heat { left: calc(var(--l) + 52px); height: 44px; border-radius: 13px; } .surf .riding .need { padding-block: 7px 8px; border-radius: 10px; }
+  .surf .toast, .surf-live .surf .toast { top: calc(var(--t) + 74px); max-width: calc(100vw - 2 * 130px); font-size: 14.5px; padding: 8px 16px 9px; }
+  /* Beside the board of the heat, not on it. */ .surf .heats:not(.riding) ~ .toast { left: calc(50% + 165px); max-width: calc(100vw - 440px); }
+
+  .surf .dock { grid-template-columns: minmax(216px, 252px) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); width: calc(100vw - var(--l) - var(--r)); height: calc(100dvh - 2 * max(10px, env(safe-area-inset-bottom))); max-height: none; margin: 0 0 max(10px, env(safe-area-inset-bottom)); }
+  .surf .intro { padding: 12px 14px 4px; } .surf .veil h2 { font-size: 25px; } .surf .today { margin-top: 3px !important; font-size: 13px; } .surf .about { margin-top: 3px !important; font-size: 12.5px; line-height: 1.35; } .surf .picks { margin-top: 9px; gap: 6px; } .surf .pick { min-height: 50px; padding: 5px 12px 6px; } .surf .pick em { top: 6px; right: 8px; } .surf .leave { min-height: 44px; flex: none; }
+  .surf .beside > header { padding: 3px 16px 0 6px; } .surf .tabs button { height: 44px; } .surf .tabs [aria-selected=true]::after { bottom: 5px; }
+  .surf .pane { padding: 4px 16px 12px; flex-basis: 0; } .surf .pane.here { grid-template-columns: 1fr 1fr; gap: 20px; align-items: start; } .surf .records { margin-top: 8px !important; } .surf .records dd { font-size: 16px; } .surf .goals li { min-height: 34px; line-height: 1.25; }
+  .surf .rack { margin-top: 2px; } .surf .rack button { height: 112px; } .surf .rack button > span:not(.price) { display: none; } .surf .rack button > svg { max-height: 82px; } .surf .bars { gap: 4px 12px; } .surf .bars span { width: 50px; }
+  .surf .lessons ol { gap: 12px; } .surf .lessons strong { margin-top: 6px; } .surf .lessons .fine { margin-top: 9px; padding-top: 8px; }
+
+  .surf-card #credit { opacity: 0; } .surf .tube::before { height: 120px; top: -24px; }
+  .surf .veil:is(.scored, .podium) { padding-block: max(8px, env(safe-area-inset-bottom)); }
+  .surf .verdict { padding: 10px 14px; } .surf .verdict h2 { font-size: 22px; } .surf .verdict .sum { margin-bottom: 8px; } .surf .total { font-size: 66px; } .surf .judges li { height: 38px; width: 46px; font-size: 16px; } .surf .after { margin-top: 9px !important; font-size: 13px; } .surf .news:not(:empty) { margin-top: 9px; } .surf .news li { font-size: 13px; padding-block: 3px 4px; }
+  .surf .detail { padding: 12px 18px 6px; overflow: auto; } .surf .facts { gap: 5px 14px; padding-bottom: 8px !important; } .surf .detail > header { padding-top: 7px; } .surf .tricks { min-height: 0; max-height: none; overflow: visible; } .surf .sheet-card footer { padding: 7px 10px; } .surf .primary { height: 44px; } .surf .quiet-button { height: 44px; }
+  .surf .medal { width: 74px; height: 74px; padding-top: 13px !important; margin-bottom: 7px !important; } .surf .medal b { font-size: 44px; } .surf .medal sup { font-size: 14px; } .surf .result li { height: 27px; }
+}
+@media (max-height: 480px) and (max-width: 780px) { .surf .pane.tour .stop span { display: none; } .surf .pane.tour abbr { display: inline; } .surf .pane.here { display: block; } .surf .boards { margin-top: 16px; } .surf .lessons ol { grid-template-columns: 1fr 1fr; } .surf .heat { width: 244px; } .surf .heat .best { display: none; } }
+@media (max-height: 480px) and (max-width: 700px) { .surf.thumbs .low { right: calc(var(--r) + 176px); } .surf.thumbs .water:has(.pad.left) .low { right: 0; left: calc(var(--l) + 176px); } .surf.thumbs .hint { max-width: calc(100vw - 210px); font-size: 13.5px; padding: 6px 13px 7px; } .surf:not(.thumbs) .hint { font-size: 13px; padding: 6px 13px 7px; } }

@@ -1,7 +1,7 @@
 import { ICONS, say, type Kind } from './guide';
 import { phone } from './machine';
-import { fits, join, suggest, type Found } from './cities';
-import { READY, search, SOON, type Place, type Stop } from './places';
+import { fits, join, suggest, wavesFor, type Found } from './cities';
+import { READY, search, SOON, WAVES, type Place, type Stop } from './places';
 import { distance, tileAt, toLocal } from './shared/geo';
 import type { World } from './world';
 import type { BigMap, MapRide } from './map';
@@ -25,6 +25,7 @@ export interface Actions {
   /** Changes between the view from behind and the one from the saddle; true for the first. */ view(): boolean;
   /** On with the jetpack, or down again. */ pack(): void;
   /** From the bicycle to the scooter, or back. */ trade(): void;
+  /** Out to the waves in front of the rider. */ surf(): void;
 }
 
 /** The pictures are the ones on the buttons. On a keyboard the key itself takes their place. */
@@ -49,6 +50,7 @@ function lessons(skiing: boolean, scooter: boolean) {
     phone ? ['pin', 'Tap Landmarks to visit a sight'] : ['L', 'Visit a landmark'],
     phone ? ['down', 'Tap the city name to switch cities'] : ['C', 'Search all cities'],
     phone ? ['more', 'Tap Time and weather in the menu'] : ['T', 'Change the time of day and the weather'],
+    phone ? ['wave', 'Tap Surf at any beach with waves'] : ['U', 'Surf at any beach with waves'],
   ]);
   if (skiing) group('On skis', phone ? [
     ['hold', 'Hold to glide'], ['slide', 'Slide left or right to carve'], ['brake', 'Slide down to brake'], ['fast', 'Slide up to tuck'], ['Jump', 'Tap Jump'], ['pack', 'Double-tap to fly uphill'],
@@ -125,6 +127,7 @@ export class Ui {
     $('seat').onclick = () => this.view(act.view());
     $('pack').onclick = () => act.pack();
     $('trade').onclick = () => act.trade();
+    $('surf').onclick = $('paddle').onclick = () => act.surf();
     $('again').onclick = () => act.again();
     $('share').onclick = () => {
       const url = act.share();
@@ -148,6 +151,9 @@ export class Ui {
     const land = (c: Place) => (c.cc === 'hk' ? 'China' : (lands?.of(c.cc.toUpperCase()) ?? ''));
     $('ready').append(...READY.map((c) => this.row(c.name, land(c), 'bike', () => this.choose(c))));
     $('cities').append(...SOON.map((c) => this.row(c.name, land(c), 'bike', () => this.choose(c))));
+    $('waves').append(...WAVES.map((w) => this.row(w.name, w.more, 'wave', () => this.choose(w))));
+    // They come after a good many cities. Whoever wants to surf gets there with one step, also on the keyboard.
+    $('towaves').onclick = () => { const head = $('waves').previousElementSibling as HTMLElement; $('body').scrollTop = head.offsetTop - $('body').offsetTop - 8; $('waves').querySelector('button')!.focus({ preventScroll: true }); };
     const wish = $<HTMLInputElement>('addcity'), tell = () => { $('promptcity').textContent = wish.value.trim() || '<city>'; };
     // What was typed into the search is most likely the city that is missing. On a phone the keyboard would hide the steps.
     $('add').onclick = () => { wish.value = input.value.trim(); tell(); this.adding(true); if (matchMedia('(pointer: fine)').matches) wish.focus(); };
@@ -232,7 +238,7 @@ export class Ui {
   private choose(p: Place) {
     this.toggle(false);
     if (p.result && this.act.at()?.world.pistes?.stops.includes(p.result)) { this.act.jump(p.result); return; }
-    this.act.go({ name: p.name, lat: p.lat, lon: p.lon, cc: p.cc, look: p.look, exact: p.exact, town: p.town, result: p.result });
+    this.act.go({ name: p.name, lat: p.lat, lon: p.lon, cc: p.cc, look: p.look, exact: p.exact, town: p.town, result: p.result, surf: p.surf });
   }
   private hint(t: string) { $('hint').textContent = t; }
   private look(typed: string, wait = 250) {
@@ -243,12 +249,15 @@ export class Ui {
     // First what is known here: well-known cities and whatever was found before. The rest of the world follows a moment later.
     const world = this.act.at()?.world;
     const runs = (world?.pistes?.stops ?? []).filter(s => fits(text, s.name)).sort((a,b) => fits(text,b.name)-fits(text,a.name)).slice(0, 4);
-    const local = runs.map(s => ({ ...s, result: s, cc: world!.region.cc, detail: s.everyday! }));
-    const have = join([...local, ...suggest(text)], this.heard.filter((p) => fits(text, p.name, p.detail)));
+    const { sure, maybe } = wavesFor(text), break_ = (w: (typeof WAVES)[number]) => ({ ...w, detail: w.more });
+    const local = [...runs.map(s => ({ ...s, result: s, cc: world!.region.cc, detail: s.everyday! })), ...sure.map(break_), ...suggest(text)];
+    // Whoever types a country or an island most likely means the land. Its break comes last, and once the rest of the world has had its say.
+    const late = maybe.map(break_), most = 8 - late.length, have = join(local, this.heard.filter((p) => fits(text, p.name, p.detail)), most);
     this.results(have);
     this.hint('');
     // One letter says too little to ask the whole world about, unless the script needs no more.
     if (text.length < 2 && /^[\u0000-\u024f]$/.test(text)) { this.found = text; if (this.eager && have.length) this.choose(have[0]); return; }
+    const show = (list: Found[]) => { const at = this.at < 0 ? null : this.picks[this.at]; this.results(list); if (at) { this.at = list.findIndex((p) => p.name === at.name && p.lat === at.lat); this.mark(); } this.found = text; };
     this.wait = window.setTimeout(async () => {
       const s = (this.seek = new AbortController());
       if (!have.length) this.hint('Searching…');
@@ -256,33 +265,34 @@ export class Ui {
         const r = await search(text, s.signal);
         for (const p of r) if (!this.heard.some((o) => o.name === p.name && o.detail === p.detail)) this.heard.unshift(p);
         this.heard.length = Math.min(this.heard.length, 200);
-        const fit = (p: Found) => +(fits(text, p.name, p.detail) > 0), list = join([...local, ...suggest(text)], [...r].sort((a, b) => fit(b) - fit(a))), at = this.at < 0 ? null : this.picks[this.at];
-        this.results(list);
-        if (at) { this.at = list.findIndex((p) => p.name === at.name && p.lat === at.lat); this.mark(); }
-        this.found = text;
+        const fit = (p: Found) => +(fits(text, p.name, p.detail) > 0), list = join(join(local, [...r].sort((a, b) => fit(b) - fit(a)), most), late);
+        show(list);
         if (this.eager && list.length) { this.choose(list[0]); return; }
         this.hint(list.length ? '' : 'Nothing found. Try the city together with its country.');
       } catch (e) {
         if ((e as Error).name === 'AbortError') return;
-        this.found = text;
+        const list = join(have, late); show(list);
         if (this.eager && have.length) { this.choose(have[0]); return; }
-        this.hint(have.length ? '' : 'The search is not answering. Pick a city below, or enter coordinates like 47.61, -122.33.');
+        this.hint(list.length ? '' : 'The search is not answering. Pick a city below, or enter coordinates like 47.61, -122.33.');
       }
     }, wait);
   }
   private results(list: (Place & { detail?: string })[]) {
     this.picks = list; this.at = -1; this.found = '';
-    $('results').replaceChildren(...list.map((p) => this.row(p.name, p.detail ?? '', 'pin', () => this.choose(p))));
+    $('results').replaceChildren(...list.map((p) => this.row(p.name, p.detail ?? '', p.surf ? 'wave' : 'pin', () => this.choose(p))));
     $('popular').hidden = list.length > 0;
   }
   private mark() { [...$('results').querySelectorAll('.row')].forEach((b, i) => { b.classList.toggle('on', i === this.at); if (i === this.at) b.scrollIntoView({ block: 'nearest' }); }); }
 
   city(p: Place) {
-    document.title = `${p.name} by bike · Jetpack City`;
+    this.place = p.name; this.surfing(null);
     $('title').textContent = $('cityname').textContent = p.name;
     $('guidename').textContent = `Landmarks in ${p.name}`;
     this.guide(false);
   }
+  private place = '';
+  /** Where somebody is on a board, or null: back on the bike. */
+  surfing(where: string | null) { if (where) $('note').classList.remove('on'); document.title = `${where ? `Surfing ${where}` : `${this.place} by bike`} · Jetpack City`; }
   /** Places to see: a list, null while it is on its way, 'none' when it could not be had. */
   places(list: Stop[] | null | 'none', own = false) { this.sights = list; $('guidefrom').hidden = own || !Array.isArray(list) || !list.length; if (!$('guide').hidden) this.fill(); }
   guide(open = !!$('guide').hidden) {
@@ -343,6 +353,8 @@ export class Ui {
     document.body.classList.toggle('aloft', on); $('pack').setAttribute('aria-pressed', String(on)); $('pack').setAttribute('aria-label', on ? 'Land' : 'Jetpack'); $('pack').dataset.tip = on ? 'Land' : 'Jetpack';
     $('fly').setAttribute('aria-label', on ? 'Land' : 'Jetpack'); $('fly').lastElementChild!.textContent = on ? 'Land' : 'Fly';
   }
+  /** Whether one can paddle out from here. */
+  waves(on: boolean) { $('surf').hidden = !on; document.body.classList.toggle('shore', on); }
   height(text: string) { const e = $('high'); if (e.textContent !== text) e.textContent = text; e.hidden = !text; }
   sound(muted: boolean) { swap('sound', muted ? 'mute' : 'sound'); $('sound').setAttribute('aria-pressed', String(!muted)); }
   season(available: boolean, snow: boolean) {

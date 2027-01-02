@@ -3,14 +3,14 @@ import { begin, takeCrew } from './crew';
 import '@fontsource-variable/overpass/index.css';
 import './style.css';
 import * as THREE from 'three';
-import { anew, eased, less, lighter, phone, plan, stage, stuck, tells } from './machine';
+import { anew, eased, kind as computer, less, lighter, phone, plan, stage, stuck, tells } from './machine';
 import { Thumb } from './thumb';
 import { type Heard, Sound } from './audio';
 import { bodiesOf, clearingsOf, floorsOf, frontagesOf, Landmarks, landmarksNear, railsOf, stadiumsOf, underOf, type Waiting } from './landmarks';
 import { blend, say, sightsNear, type Kind } from './guide';
 import { Labels, type Pin } from './labels';
 import { countCity, countVisit } from './count';
-import { CITIES, HOME, readHash, stopsNear, stopsOf, writeHash, type Place, type Stop } from './places';
+import { CITIES, HOME, readHash, stopsNear, stopsOf, WAVES, writeHash, type Place, type Stop } from './places';
 import { inSteamboat } from './shared/region';
 import { Flurries, capLandmark } from './scene/snow';
 import { Rider, type Input } from './rider';
@@ -35,11 +35,13 @@ import { Signs } from './scene/signs';
 import { loadMaterials, sendLayers, SLABS, SLATE, TILES, want } from './scene/textures';
 import { settle, turn as inTurn } from './shared/ask';
 import { FARTHER } from './scene/shade';
-import { lightFor, rains, skiesOf, Sky } from './scene/sky';
+import { type Light, lightFor, rains, skiesOf, Sky } from './scene/sky';
 import { clamp, distance, originAt, smooth, toLatLon, toLocal } from './shared/geo';
 import { bestLocals, destination, EVERYDAY, heartOf, livelier } from './shared/locals';
+import { Pages } from './pages';
 import { symbol, Ui } from './ui';
 import { Cells, World } from './world';
+import type { Session } from './surf';
 import { WHEELS } from './manner';
 import type { Known } from './shared/types';
 import { within } from './worker/pull';
@@ -88,7 +90,7 @@ camera.layers.enable(FARTHER);
 
 let summer = false;
 interface City { extras: Extra[]; flakes?: Flurries; downpour?: Downpour; splashes?: import('./scene/splashes').Splashes | null; place: Place; world: World; props: Props; trim: Trimmings; turf: Turf; strewn: Strewn; life: Life; signs: Signs; marks: Landmarks; horizon: Horizon | null }
-let city: City | null = null, mode: 'loading' | 'flying' | 'riding' = 'loading', fly = 0, turnOfCity = 0, lightNo = 0, shownVersion = -1;
+let city: City | null = null, mode: 'loading' | 'flying' | 'riding' | 'surfing' = 'loading', fly = 0, turnOfCity = 0, lightNo = 0, shownVersion = -1;
 const storm = new Storm(); let covered = false, coverWait = 0;
 
 const ui = new Ui({
@@ -116,12 +118,15 @@ const ui = new Ui({
   view: () => { seat(!rider.outside); return rider.outside; },
   pack,
   trade: () => void trade(),
+  surf: () => void paddle(),
   names: () => { labels.on = !labels.on; try { localStorage.setItem('names', labels.on ? '1' : '0'); } catch { /* not allowed here */ } return labels.on; },
 });
 /** The city on show, or the one that could not be shown. */
 function asked(): Place { return city?.place ?? readHash(location.hash) ?? HOME; }
 /** The very spot where the rider is now, up on a bridge or below it. */
 function spot({ place, world: w }: City): Place {
+  // Out on the water the address leads to the beach, and from there straight out again.
+  if (surf) { const [lat, lon] = toLatLon(w.origin, dry.x, dry.z); return { ...place, lat, lon, look: dry.look, exact: true, surf: dry.out }; }
   const { x, y, z, yaw } = rider, [lat, lon] = toLatLon(w.origin, x, z), f = w.floor(x, z, Infinity);
   const target = rider.gazing && rider.waiting && !rider.flight.on && focus?.x === x && focus.z === z ? focus.aim : undefined;
   const aim: Place['aim'] = target && [target.x - x, target.z - z, target.up];
@@ -243,14 +248,107 @@ async function welcome() {
   ui.arrive(name, quarter !== name ? quarter : '');
 }
 
+// Surfing. Everything about it is in src/surf, and comes only when somebody wants to go out.
+/** Out there now, or on the way down to it. */
+let surf: Session | null = null;
+/** The light of the day out there, which suits the waves. Night and rain are those of the city. */
+let glass: Light | null = null;
+/** Where the bike waits meanwhile, and what the address says about the waves. */
+const dry = { x: 0, z: 0, look: 0, out: '' };
+const kept = (() => { try { return localStorage; } catch { return null; } })(); // not allowed here
+const CALM = 'No waves here. Ride to a beach that looks out to sea.', LATE = 'The boards could not be loaded. Press U to try again.', TAP = 'The boards could not be loaded. Tap Surf to try again.';
+/** Gets board, water and screen ready. Null where there are no waves. */
+async function launch(out: string, c: City): Promise<Session | null> {
+  const { visit } = await import('./surf'), w = c.world;
+  if (c !== city) return null;
+  // A computer that could not keep up with the streets gets less of the sea, too.
+  const detail = phone ? (plan.trees ? 2 : 1) : computer === 'weak' || post.ease < 1 ? 2 : 3;
+  return visit({
+    scene: near, origin: w.origin, sea: 0, phone, get calm() { return calm.matches; }, detail, root: document.body, store: kept, leave: comeIn, sound: () => sound.effects(),
+    ground: (x, z) => (w.tile(x, z) && !w.wet(x, z) ? w.land(x, z) : null), light: (l) => { if (c === city) { glass = l; setLight(lightNo); } },
+    go: (id) => { const next = WAVES.find((b) => b.surf === id); if (next) go(next); },
+  }, out, { world: w, at: { x: rider.x, z: rider.z }, name: findArea(c).area || c.place.name });
+}
+const pages = new Pages(history);
+/** From the bike onto the board. */
+function embark(s: Session, c: City) {
+  Object.assign(dry, { x: rider.x, z: rider.z, look: ((rider.yaw * 180) / Math.PI + 3600) % 360, out: s.out }); surf = s; surfAt = 0;
+  letGo(); ui.riding(false); ui.guide(false); ui.surfing(s.out === 'here' ? c.place.name : s.break.name); labels.clear(); rider.show(false);
+  pages.out(spot(c));
+}
+let paddling = false;
+/** So many pictures later. */
+const pictures = (n: number) => new Promise<void>((ok) => { const next = () => { if (n-- > 0) requestAnimationFrame(next); else ok(); }; next(); });
+/** Out to the waves in front of the rider. */
+async function paddle() {
+  if (!city || mode !== 'riding' || paddling) return;
+  // Far from any water there is no need to fetch a whole game first.
+  seaIn = 0; if (shore(city.world, 0) <= 0.2) { ui.say(CALM); return; }
+  if (rider.flight.on) { ui.say('Land first. Then the sea is yours.'); return; }
+  const c = city, turn = turnOfCity; paddling = true; letGo(); rider.v = 0;
+  ui.riding(false); $('note').classList.remove('on'); ui.cover(true, 'Waxing the board…');
+  try {
+    const s = await launch('here', c);
+    if (turn !== turnOfCity) { s?.close(); return; }
+    if (!s) { ui.riding(true); ui.say(CALM); return; }
+    embark(s, c); post.prepare(far, farCamera, near, camera, rider.rig); await within(post.finished(phone ? 12000 : 5000), phone ? 13000 : 6000); // a phone that builds one shader with each picture would sit here for a minute
+    // The first pictures of the sea are the slow ones. They are drawn already, behind the cover.
+    await within(pictures(phone ? 16 : 6), 3000);
+    if (turn !== turnOfCity || surf !== s) return;
+    mode = 'surfing'; s.welcome();
+  } catch (e) { console.warn('surf', e); if (turn === turnOfCity) { if (surf) comeIn(); else ui.riding(true); ui.say(phone ? TAP : LATE); } } finally { if (turn === turnOfCity) { paddling = false; ui.cover(false); } }
+}
+/** Back to the beach, where the bike waits. */
+function comeIn() {
+  const s = surf, c = city; if (!s) return; surf = null; s.close(); letGo(); if (!c) return;
+  const look = (dry.look * Math.PI) / 180; rider.put(dry.x, dry.z, look, c.world, look); mode = 'riding'; c.world.rising = false; fly = 1; wide = rush = 0;
+  rider.show(true); ui.riding(true); ui.surfing(null); ui.keys(true); soon(2000, strap);
+  try { pages.in(spot(c)); } catch (e) { console.warn('spot', e); }
+}
+/** The rider goes along unseen with whoever is on the board, so that land, sky and sounds are those around it. */
+let surfAt = 0;
+function afloat(s: Session, c: City, dt: number, real: number) {
+  s.update(Math.min(real, 0.1));
+  const { x, z } = s.at; rider.x = x; rider.z = z; rider.v = 0;
+  // How high the water lies is known once its square of the map is there.
+  if ((surfAt -= dt) < 0) { surfAt = 1; if (c.world.tile(x, z) && c.world.wet(x, z)) s.frame.sea = c.world.bed(x, z); }
+  rider.y = s.frame.sea; rider.pose(0); rider.rig.updateMatrixWorld(true);
+}
+let wavesIn = 0, asks: typeof import('./surf/anywhere').findBreak | null | undefined; const wavesAt = { x: 1e9, z: 0, map: 0, on: false, told: '' };
+/** Whether the water is right there, and not behind the next row of houses. */
+const beside = (w: World) => [40, 80, 120].some((r) => { for (let i = 0; i < 12; i++) if (w.wet(rider.x + Math.cos(i * 0.5236) * r, rider.z + Math.sin(i * 0.5236) * r)) return true; return false; });
+/** Looks now and then whether there are waves in front of the rider, and says so the first time the water is near. */
+function lookOut(c: City, dt: number) {
+  if ((wavesIn -= dt) > 0) return; wavesIn = 2.5;
+  const { world: w, place } = c; let on = false;
+  if (sea > 0.2 && !rider.flight.on) {
+    // The famous ones are known without asking. Anywhere else the coast has to tell.
+    const [lat, lon] = toLatLon(w.origin, rider.x, rider.z), famous = WAVES.some((b) => distance(b, { lat, lon }) < 690);
+    // Where there was nothing there may be something once more of the map has come.
+    const same = !famous && Math.hypot(rider.x - wavesAt.x, rider.z - wavesAt.z) < 25 && (wavesAt.on || wavesAt.map === w.version);
+    on = famous || (same && wavesAt.on);
+    if (!famous && !same) {
+      if (asks === undefined) { asks = null; import('./surf/anywhere').then((m) => { asks = m.findBreak; }, (e) => { console.warn('waves', e); setTimeout(() => { asks = undefined; }, 60000); }); }
+      if (!asks) return;
+      try { on = !!asks({ x: rider.x, z: rider.z }, w, w.origin, { cc: w.region.cc, sea: w.region.sea, name: area || place.name }); } catch (e) { console.warn('waves', e); } // nobody who only rides by may stumble over it
+    }
+    if (!same) Object.assign(wavesAt, { x: rider.x, z: rider.z, map: w.version });
+  } else wavesAt.x = 1e9;
+  if (on !== wavesAt.on) { wavesAt.on = on; ui.waves(on); }
+  // On a phone the name of the place one has come to is in the same spot, and comes first.
+  if (on && wavesAt.told !== place.name && !$('arrive').classList.contains('on') && beside(w)) { wavesAt.told = place.name; ui.say(phone ? 'There are waves here. Tap Surf.' : 'There are waves here. Press U to surf.', 5); }
+}
+
 function setLight(n: number) {
   lightNo = n;
-  sky.set(lightFor(n, city?.world));
+  sky.set((!n && glass) || lightFor(n, city?.world));
   ui.lightName(sky.light.name);
   city?.props.night(sky.light.night > 0.8);
 }
 
 function closeCity() {
+  paddling = false; // whoever was on the way out there sees that it is another city by now
+  surf?.close(); surf = null; if (wavesAt.on) ui.waves(wavesAt.on = false); wavesAt.x = 1e9;
   const old = city;
   city = null; turnOfCity++; storm.settle(); shared.runoff.value.set(0, 0);
   old?.splashes?.close();
@@ -259,7 +357,7 @@ function closeCity() {
 
 /** For shots/load.mjs and the browser's own tools: when each step of a start was done. */
 const passed = (name: string) => performance.mark(`city: ${name}`);
-async function load({ result, aim, ...place }: Place) {
+async function load({ result, aim, surf: out, ...place }: Place) {
   const wasAlpine = city?.world.region.alpine;
   closeCity();
   const turn = turnOfCity, began = performance.now();
@@ -269,6 +367,12 @@ async function load({ result, aim, ...place }: Place) {
   // A page that has been open for a while may be an old one: see index.html.
   if (turn > 1) dispatchEvent(new Event('city:asked'));
   labels.clear(); pins = [];
+  sorry = '';
+  if (out) {
+    // The shore in front of a famous break is known here. So the map need not wait for the boards, and U works there if they never come.
+    const shore = WAVES.find((b) => b.surf === out); if (shore) Object.assign(place, { name: shore.name, cc: shore.cc, lat: shore.lat, lon: shore.lon, look: shore.look, exact: true });
+    import('./surf').catch(() => {}); ui.city(place); ui.surfing(place.name);
+  }
   void findPlaces(place);
   try {
     begin(place);
@@ -385,6 +489,16 @@ async function load({ result, aim, ...place }: Place) {
     if (turn !== turnOfCity) return;
     if (!s) { closeCity(); bound = null; stage(''); ui.status('There is no street here.', 0); document.body.classList.add('stuck'); ui.toggle(true, 'There is no street at that place. Pick one on land.'); return; }
     stage('getting the picture ready');
+    if (out) {
+      rider.x = s.x; rider.z = s.z;
+      sorry = phone ? TAP : LATE;
+      const waves = launch(out, now).then((w) => { if (!w) sorry = out === 'here' ? CALM : ''; return w; }, (e) => { console.warn('surf', e); return null; }), there = await within(waves, 9000 * slow);
+      if (turn !== turnOfCity) { void waves.then((w) => w?.close()); return; }
+      if (there) { surf = there; sorry = ''; } else { ui.surfing(null); void waves.then((w) => w?.close()); }
+      // The water out there and the land behind it belong to the first picture, too.
+      for (const since = performance.now(); there && turn === turnOfCity && !world.stands(there.at.x, there.at.z, 30) && performance.now() - since < 4000 * slow;) { world.update(there.at.x, there.at.z, { reach: 60 }); await new Promise((ok) => setTimeout(ok, 40)); }
+      if (turn !== turnOfCity) return;
+    }
     // The first picture needs dozens of shaders. A card that has never seen them takes seconds, so they are all asked for before, and side by side.
     await drawn;
     // If the hills arrive during the first draw their three shaders stop it. Give them what remains of the first three seconds.
@@ -418,7 +532,8 @@ async function load({ result, aim, ...place }: Place) {
     }
     arrive(now, s);
     // Save the finished view immediately. The original search pin may be a whole block away.
-    if (dropped || result) history.replaceState(null, '', writeHash(spot(now)));
+    if (surf) embark(surf, now);
+    else if (dropped || result) history.replaceState(null, '', writeHash(spot(now)));
     rider.ridden = 0;
     fly = 0; mode = 'flying'; world.rising = true;
     ui.cover(false);
@@ -438,11 +553,19 @@ function failed() {
   stage('');
   ui.status('The city could not be loaded. The free map service may be busy. Check your connection, or try again in a minute.', 0, true);
 }
-function land() { mode = 'riding'; if (city) city.world.rising = false; rider.show(true); ui.riding(true); ui.keys(rider.skiing || rider.ridden < 60); arrived(); soon(phone ? 9000 : 4500, strap); stage('riding'); if (phone) setTimeout(settle, 1500); }
+function land() {
+  if (city) city.world.rising = false;
+  if (surf) { mode = 'surfing'; bound = null; dropped = false; $('note').classList.remove('on'); surf.welcome(); stage('riding'); if (phone) setTimeout(settle, 1500); return; }
+  mode = 'riding'; rider.show(true); ui.riding(true); ui.keys(rider.skiing || rider.ridden < 60); arrived(); wavesIn = 2.6; /* welcome() may take that long to find a name */ soon(phone ? 9000 : 4500, strap); stage('riding'); if (phone) setTimeout(settle, 1500);
+  // Nobody asked for a bike here, so say why it is one.
+  if (sorry) { ui.say(sorry, 6); sorry = ''; if (city) wavesAt.told = city.place.name; }
+}
+/** What to say about waves that somebody was sent to and that did not come. */
+let sorry = '';
 /** Does something a while later, when there is a moment for it. */
 function soon(ms: number, f: () => void) { setTimeout(() => { if ('requestIdleCallback' in window) requestIdleCallback(() => f(), { timeout: 1500 }); else f(); }, ms); } // Safari does not know it
-/** Fetches the jetpack: a while after the start, so that it is there before the first tip speaks of it, or right now. */
-async function strap() { try { await rider.strap((o) => post.ready(o, near, camera)); } catch (e) { console.warn('jetpack', e); } }
+/** Fetches the jetpack: a while after the start, so that it is there before the first tip speaks of it, or right now. Nobody flies out on the water, and there it would only hold up the first wave. */
+async function strap() { if (surf) return; if (paddling) { soon(2000, strap); return; } try { await rider.strap((o) => post.ready(o, near, camera)); } catch (e) { console.warn('jetpack', e); } }
 /** Where to put the rider for a point: on the nearest street, or where the thing at that point can be seen well. A point of the map, which is exact but looks nowhere, is taken as it is. */
 function stand(w: World, x: number, z: number, look?: number, see = false, stop: Stop | null = null, exact = false, top = false, radius = 900): Spot | null {
   // In winter the nearest street of a ski hill may be a mile away, down in the village.
@@ -575,7 +698,7 @@ function reset() {
 const held = new Set<string>(), touch = { up: false, down: false };
 let drag: { id: number; x: number; y: number } | null = null, looked = 0;
 /** Turns the head by so many points of a finger or a mouse. */
-function lookBy(dx: number, dy: number) { rider.look.yaw = rider.outside && rider.mounted ? rider.look.yaw + dx * -0.0042 : clamp(rider.look.yaw + dx * -0.0034, -2.7, 2.7); rider.look.pitch = clamp(rider.look.pitch + dy * 0.0028, -1.1, 1.1); looked = 1.6; }
+function lookBy(dx: number, dy: number) { if (surf) { surf.turn(dx, dy); return; } rider.look.yaw = rider.outside && rider.mounted ? rider.look.yaw + dx * -0.0042 : clamp(rider.look.yaw + dx * -0.0034, -2.7, 2.7); rider.look.pitch = clamp(rider.look.pitch + dy * 0.0028, -1.1, 1.1); looked = 1.6; }
 /** On the way down to a street with the jetpack. */
 const landing = () => rider.flight.on && !!rider.flight.home;
 /** On a phone. A double tap does what the jetpack's button does, except on the way down, where it would only be a mistake. */
@@ -593,17 +716,27 @@ function listen() {
 for (const event of ['keydown', 'pointerdown', 'pointerup', 'touchend', 'click']) addEventListener(event, listen, { capture: true, passive: true });
 let hopped = false;
 addEventListener('keydown', (e) => {
+  if (surf && mode === 'flying' && !ui.open && /^(Escape|Enter| |w|ArrowUp)$/i.test(e.key)) { e.preventDefault(); if (fly > 0.05) fly = Math.max(fly, 0.8); return; } // down to the water, and no farther
+  if (e.key === 'Escape' && !ui.open && surf) { if (mode === 'surfing') surf.key('Escape', true); return; }
   if (e.key === 'Escape') { if (ui.open) ui.toggle(false); else ui.guide(false); return; }
   // While Cmd is down a Mac never says that another key was let go, so nothing may stay pressed.
   if (e.metaKey || e.ctrlKey || e.altKey) held.clear();
   if (ui.open || e.metaKey || e.ctrlKey || e.altKey || e.isComposing) return;
+  if (surf && mode === 'surfing') {
+    // Arrows, the space bar and / also mean something to the browser.
+    if (surf.key(e.code, true, e.repeat) || /^(Arrow|Space$|Slash$)/.test(e.code)) e.preventDefault();
+    if (!e.repeat && e.code === 'KeyM') { sound.mute(); ui.sound(sound.muted); }
+    if (!e.repeat && e.code === 'KeyT') $('light').click();
+    return;
+  }
+  if (paddling) return;
   // Keep the steering keys together. Shortcuts follow the letters on the keyboard.
   const move = /^Key[WASDQEX]$/.test(e.code);
   const c = move ? e.code : e.key === '/' ? 'Slash' : /^[a-z]$/i.test(e.key) ? 'Key' + e.key.toUpperCase() : e.code;
   // Nobody rides behind the large map. Only the cities, the landmarks and the sound still listen.
   if (ui.mapped && !/^Key[CLMP]$/.test(c)) return;
   if (/Space|Enter/.test(c) && (e.target as Element).closest?.('button, a')) return; // that key presses the button
-  if (move || /^(Arrow|Space$|Slash$|Key[BRTNVJKMCLP]$)/.test(c)) e.preventDefault(); // also before a repeat starts Firefox's Quick Find
+  if (move || /^(Arrow|Space$|Slash$|Key[BRTNVJKMCLPU]$)/.test(c)) e.preventDefault(); // also before a repeat starts Firefox's Quick Find
   if (e.repeat) return;
   held.add(e.code);
   if (mode === 'flying' && fly > 0.05 && /Space|Enter|KeyW|ArrowUp/.test(c)) fly = Math.max(fly, 0.8);
@@ -615,18 +748,19 @@ addEventListener('keydown', (e) => {
   if (c === 'KeyV') $('seat').click();
   if (c === 'KeyJ') $('pack').click();
   if (c === 'KeyK') $('trade').click();
+  if (c === 'KeyU') void paddle();
   if (c === 'KeyM') { sound.mute(); ui.sound(sound.muted); }
   if (c === 'KeyC' || c === 'Slash') ui.toggle(true);
   if ((c === 'KeyL' || c === 'KeyP') && mode === 'riding') $('see').click();
 });
-addEventListener('keyup', (e) => held.delete(e.code));
-const letGo = () => { held.clear(); drag = null; thumb.clear(); Object.assign(touch, { up: false, down: false }); for (const b of document.querySelectorAll('[data-hold]')) b.classList.remove('on'); };
+addEventListener('keyup', (e) => { held.delete(e.code); surf?.key(e.code, false); });
+const letGo = () => { held.clear(); surf?.letGo(); drag = null; thumb.clear(); Object.assign(touch, { up: false, down: false }); for (const b of document.querySelectorAll('[data-hold]')) b.classList.remove('on'); };
 addEventListener('blur', letGo);
 document.addEventListener('visibilitychange', () => { if (document.hidden) letGo(); sound.sleep(document.hidden); });
 // A click on the bar must not leave the keyboard there, or the space bar would press the button again instead of hopping.
 $('bar').addEventListener('mousedown', (e) => e.preventDefault());
 const view = renderer.domElement;
-if (phone) thumb.listen(view);
+if (phone) thumb.listen(view, () => surf?.thumb ?? thumb);
 view.addEventListener('pointerdown', (e) => { view.focus(); if (phone) { if (ui.shut()) thumb.clear(); /* that touch was for closing */ if (mode === 'flying' && fly > 0.02) fly = Math.max(fly, 0.8); } if (phone && e.pointerType !== 'mouse') return; if (e.pointerType === 'mouse' || e.clientY < innerHeight * 0.5) { drag = { id: e.pointerId, x: e.clientX, y: e.clientY }; view.setPointerCapture(e.pointerId); } });
 view.addEventListener('pointermove', (e) => { if (drag?.id !== e.pointerId) return; lookBy(e.clientX - drag.x, e.clientY - drag.y); drag.x = e.clientX; drag.y = e.clientY; });
 for (const n of ['pointerup', 'pointercancel']) view.addEventListener(n, (e) => { if (drag?.id === (e as PointerEvent).pointerId) drag = null; });
@@ -650,7 +784,8 @@ function input(): Input {
 let rush = 0;
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 /** The faster the ride, the wider the view. */
-const fov = (tall = innerWidth < innerHeight) => {
+const fov = (tall = innerWidth < innerHeight): number => {
+  if (surf) { const k = mode === 'surfing' ? 1 : smooth(0.55, 1, fly); return (tall ? 82 : 70) * (1 - k) + surf.camera.fov * k; }
   const k = smooth(0, 1, rider.out);
   const base = (tall ? 82 : 70) * (1 - k) + (tall ? 72 : 55) * k;
   // The saddle looks four degrees higher. Ease back to normal as the camera drops.
@@ -660,7 +795,7 @@ const fov = (tall = innerWidth < innerHeight) => {
 /** The picture is gone, and has to be made anew even while the city rests. */
 let blank = false;
 function size() {
-  post.size(); blank = true;
+  post.size(); blank = true; surf?.resize();
   for (const c of [camera, farCamera]) { c.aspect = innerWidth / innerHeight; c.fov = fov(); c.updateProjectionMatrix(); }
 }
 addEventListener('resize', size);
@@ -676,7 +811,7 @@ function stopped(why: string, then = () => location.reload()) {
   keepSpot(); ui.riding(false); ui.cover(true, why); ui.status(why, 0, true);
   $('again').onclick = then;
 }
-function keepSpot() { if (city && mode !== 'loading') history.replaceState(history.state, '', ui.spot()); }
+function keepSpot() { if (city && mode !== 'loading' && !pages.leaving) history.replaceState(history.state, '', ui.spot()); }
 // A phone closes a page without a word. So the address follows the ride, and one comes back where one was.
 if (phone) setInterval(keepSpot, 4000);
 /** A phone takes the graphics away from a page that needs too much, or from one that nobody looks at. Then everything begins anew at the same spot, with less of it in the first case. */
@@ -701,13 +836,11 @@ view.addEventListener('webglcontextrestored', () => {
 /** Where the picture begins. From high up nothing is close, and the far things stay apart from each other better. */
 function clip(n: number) { if (camera.near !== n) { camera.near = n; camera.updateProjectionMatrix(); } }
 /** The way down from the sky to the rider. */
-const eye = new THREE.Vector3(), end = new THREE.Vector3(), turn = new THREE.Quaternion();
+const eye = new THREE.Vector3(), end = new THREE.Vector3(), turn = new THREE.Quaternion(), v3 = new THREE.Vector3(), ahead = new THREE.Vector3();
 function descend(t: number) {
   const k = 1 - smooth(0, 1, t), back = 1500 * k ** 2.6, up = 780 * k ** 1.55, side = Math.sin(k * 2.2) * 420 * k ** 2;
-  const s = Math.sin(rider.yaw), c = -Math.cos(rider.yaw);
-  rider.pose(0);
-  rider.rig.updateMatrixWorld(true);
-  camera.getWorldPosition(end); camera.getWorldQuaternion(turn);
+  if (surf) { end.copy(surf.camera.at); turn.copy(surf.camera.turn); } else { rider.pose(0); rider.rig.updateMatrixWorld(true); camera.getWorldPosition(end); camera.getWorldQuaternion(turn); }
+  const way = surf ? ahead.set(0, 0, -1).applyQuaternion(turn).setY(0).normalize() : null, s = way ? way.x : Math.sin(rider.yaw), c = way ? way.z : -Math.cos(rider.yaw);
   eye.set(end.x - s * back - c * side, end.y + up, end.z - c * back + s * side);
   const m = new THREE.Matrix4().lookAt(eye, new THREE.Vector3(rider.x + s * 60, rider.y + 1.6 + up * 0.12, rider.z + c * 60), new THREE.Vector3(0, 1, 0));
   rider.aim(eye, new THREE.Quaternion().setFromRotationMatrix(m).slerp(turn, smooth(0.72, 1, t)));
@@ -738,7 +871,6 @@ function shore(w: World, dt: number) {
 }
 
 let last = performance.now(), sparing = 0, hud = 0, wasBump = 0, wasHonk = 0;
-const v3 = new THREE.Vector3(), ahead = new THREE.Vector3();
 function frame(now: number) {
   requestAnimationFrame(frame);
   if (lost || sky.measuring || (mode === 'flying' && post.busy())) return;
@@ -809,16 +941,20 @@ function step(dt: number, real: number) {
   const time = shared.time.value;
   weather(dt);
   if (city && mode !== 'loading') {
-    const c = city, i: Input = mode === 'riding' && !ui.open ? input() : { go: 0, brake: 0, turn: 0, sprint: false, hop: false, thumb: phone };
+    if (surf) afloat(surf, city, dt, real);
+    const c = city, i: Input = mode === 'riding' && !ui.open && !paddling ? input() : { go: 0, brake: 0, turn: 0, sprint: false, hop: false, thumb: phone };
     rider.still = calm.matches || ui.busy;
     if (mode === 'flying') {
       // A slow phone comes down in the same time as a quick one.
       fly = Math.min(1, fly + (phone ? Math.min(real, 0.3) / 6 : dt / 8.5));
-      rider.show(rider.outside && rider.mounted ? fly > 0.4 : fly > 0.965);
+      rider.show(!surf && (rider.outside && rider.mounted ? fly > 0.4 : fly > 0.965));
       rider.idle(dt);
       descend(fly);
       if (fly >= 1) land();
+    } else if (surf) {
+      rider.aim(surf.camera.at, surf.camera.turn); clip(surf.camera.at.y - surf.frame.sea > 25 ? 0.5 : 0.12); rush = 0;
     } else {
+      lookOut(c, dt);
       rider.calm = calm.matches;
       const was = rider.flight.on;
       if (was) { c.world.soar(rider.x, rider.z); aloft += dt; }
@@ -840,8 +976,9 @@ function step(dt: number, real: number) {
     if (Math.abs(camera.fov - fov()) > 0.02) for (const o of [camera, farCamera]) { o.fov = fov(); o.updateProjectionMatrix(); }
     ui.skiing(rider.skiing, rider.outside);
     const m = rider.manner;
-    sound.update(dt, noise = { depth: rider.splash, skiing: rider.skiing, scooter: rider.scooter, kick: m.ride.kick, edge: Math.min(1, rider.skis.spray + .35 * Math.abs(rider.skis.lean)), v: rider.flight.on ? Math.hypot(rider.v, rider.flight.vy) : rider.v, push: m.ride.push, pace: m.pace, phase: rider.phase, brake: m.ride.brake, effort: m.effort, air: rider.air, surface: rider.surface, wet: c.flakes ? 0 : shared.wet.value, rain: covered ? shared.rain.value * 0.35 : shared.rain.value, night: shared.night.value, sea: shore(c.world, dt), busy: c.life.traffic, flying: mode === 'flying', outside: rider.out > 0.5, jet: rider.flight.on ? rider.flight.thrust : -1, high: rider.flight.on ? rider.flight.over : rider.roof ? rider.y - c.world.land(rider.x, rider.z) : 0 });
-    tips.update(Math.min(real, 0.3), mode === 'riding' && !ui.busy && !landing(), rider.flight.on, rider.skiing);
+    const quiet = surf || paddling ? { v: 0, push: 0, pace: 0, brake: 0, effort: 0, air: false, jet: -1, high: 0, depth: undefined } : null; // the bike stands on the beach
+    sound.update(dt, noise = { depth: rider.splash, skiing: rider.skiing, scooter: rider.scooter, kick: m.ride.kick, edge: Math.min(1, rider.skis.spray + .35 * Math.abs(rider.skis.lean)), v: rider.flight.on ? Math.hypot(rider.v, rider.flight.vy) : rider.v, push: m.ride.push, pace: m.pace, phase: rider.phase, brake: m.ride.brake, effort: m.effort, air: rider.air, surface: rider.surface, wet: c.flakes ? 0 : shared.wet.value, rain: covered ? shared.rain.value * 0.35 : shared.rain.value, night: shared.night.value, sea: shore(c.world, dt), busy: c.life.traffic, flying: mode === 'flying', outside: rider.out > 0.5, jet: rider.flight.on ? rider.flight.thrust : -1, high: rider.flight.on ? rider.flight.over : rider.roof ? rider.y - c.world.land(rider.x, rider.z) : 0, ...quiet });
+    tips.update(Math.min(real, 0.3), mode === 'riding' && !paddling && !ui.busy && !landing(), rider.flight.on, rider.skiing);
     c.world.update(rider.x, rider.z, { camera, ...(rider.flight.on ? { flight: rider.flight } : { rider }) });
     c.world.grow(dt);
     if (c.world.blend) c.world.blend = mode === 'riding' ? Math.max(0, c.world.blend - dt) : 0;
@@ -874,10 +1011,10 @@ function step(dt: number, real: number) {
     // for the visit, and leave the player's saved choice alone.
     if (c.marks.indoors && bound?.exact && rider.outside) { restoreView = true; seat(false, false); ui.view(false); }
     if (restoreView && !c.marks.indoors) { restoreView = false; seat(true, false); ui.view(true); }
-    if ((hud -= dt) < 0) { hud = 0.12; showHud(c); }
+    if (!surf && (hud -= dt) < 0) { hud = 0.12; showHud(c); }
   }
   rider.rig.updateMatrixWorld(true);
-  if (mode === 'loading') shared.clear.value = 0;
+  if (mode === 'loading' || surf) shared.clear.value = 0;
   else rider.part(dt, mode === 'flying' ? smooth(0.8, 0.92, fly) : 1);
   labels.update(dt, city, camera, rider, pins, !!city && !city.marks.indoors && mode === 'riding' && !ui.open, rider.box());
   camera.getWorldPosition(farCamera.position);
@@ -896,7 +1033,9 @@ function step(dt: number, real: number) {
   sky.follow(v3.set(rider.x, rider.y - (rider.flight.on && rider.flight.over > 45 ? rider.flight.over : 0), rider.z), mode === 'flying' && fly < 0.8 ? ahead.set(0, 0, 0) : ahead);
   if (city && mode !== 'loading') city.turf.update(dt, camera, mode === 'flying' ? fly < 0.8 : rider.flight.on && rider.flight.over > 25);
   // Sharper on fast machines, smoother on slow ones. Another size empties the picture, so this comes before it is drawn.
-  if (mode === 'riding' && !ui.mapped) { post.pace(Math.min(real, 0.2)); Turf.much = Turf.most * post.ease; }
+  if ((mode === 'riding' || mode === 'surfing') && !ui.mapped && !paddling) { post.pace(Math.min(real, 0.2)); Turf.much = Turf.most * post.ease; }
+  if (paddling && !surf) return; // nobody sees it behind the cover, and the board is ready much sooner
+  if (surf?.camera.jumped) post.cut();
   if (city) post.draw(shot(dt), mode === 'flying', true); else { renderer.setRenderTarget(null); renderer.clear(); }
 }
 /** What the camera films now. Haze gathers over the lowest ground around, which is looked for again every so often. */
@@ -967,7 +1106,12 @@ function showHud(c: City) {
 
 // A new version of the page is not a death of the old one: see machine.ts.
 addEventListener('city:leave', () => { stage(''); closeCity(); });
-addEventListener('hashchange', () => { dropped = false; const p = location.hash.length > 1 ? readHash(location.hash) : HOME; if (p) void load(p); });
+addEventListener('hashchange', () => {
+  const p = location.hash.length > 1 ? readHash(location.hash) : HOME, what = p && city && (surf || pages.leaving) ? pages.changed(p, spot(city)) : 'load';
+  if (what === 'in') comeIn();
+  if (what !== 'load') return;
+  dropped = false; if (p) void load(p);
+});
 size();
 ui.lightName(lightFor(0).name);
 ui.machine(tells(), eased, less, () => { anew(); location.reload(); });
@@ -979,4 +1123,4 @@ if (stuck) { stage(''); ui.city(asked()); stopped('The page has stopped twice, e
 requestAnimationFrame(frame);
 
 // For the checks in test/ride.mjs.
-Object.assign(window, { ride: { rider, held, tips, fov, clear: shared.clear, setLight, step, hop: () => { hopped = true; }, info: () => ({ mode, fly, jet: rider.flight.on, high: rider.flight.high, over: rider.flight.over, landed: rider.flight.landed, air: rider.air, x: rider.x, y: rider.y, z: rider.z, yaw: rider.yaw, v: rider.v, deck: rider.deck, tiles: city ? [...city.world.tiles.values()].map((t) => `${t.data.key}:${t.data.lod}`) : [], failed: city?.world.failed ?? 0, calls: post.calls, tris: post.tris, ratio: post.ratio, scale: post.scale, ms: post.clock.ms }), settle: () => { step(0, 0); post.settle(shot(0)); }, post, sky, skip: () => { fly = 1; }, city: () => city, jump, drop, ui, camera, sound } });
+Object.assign(window, { ride: { rider, held, tips, fov, clear: shared.clear, setLight, step, hop: () => { hopped = true; }, info: () => ({ mode, fly, jet: rider.flight.on, high: rider.flight.high, over: rider.flight.over, landed: rider.flight.landed, air: rider.air, x: rider.x, y: rider.y, z: rider.z, yaw: rider.yaw, v: rider.v, deck: rider.deck, tiles: city ? [...city.world.tiles.values()].map((t) => `${t.data.key}:${t.data.lod}`) : [], failed: city?.world.failed ?? 0, calls: post.calls, tris: post.tris, ratio: post.ratio, scale: post.scale, ms: post.clock.ms }), settle: () => { step(0, 0); post.settle(shot(0)); }, post, sky, skip: () => { fly = 1; }, city: () => city, jump, drop, ui, camera, sound, surf: () => surf } });

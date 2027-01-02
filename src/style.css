@@ -39,6 +39,8 @@ svg { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; s
 #status { margin-top: 14px; font-size: 14px; max-width: 34em; text-shadow: 0 1px 2px rgb(10 16 26 / .75), 0 0 12px rgb(10 16 26 / .85); }
 /* Why it did not work has to be readable in the sun, too. */
 #track[hidden] + #status { padding: 8px 14px; border-radius: 10px; background: rgb(10 16 26 / .6); }
+/* And no card of the surf game may lie over it, or over the button to begin again. */
+.stuck .surf { display: none; }
 .button { height: 36px; padding: 0 16px; margin-top: 18px; border-radius: 8px; background: #fff; color: var(--ink); font-weight: 550; box-shadow: var(--raise); }
 .button:hover { background: #f6f8fa; }
 
@@ -131,7 +133,7 @@ kbd { display: inline-grid; place-items: center; min-width: 20px; height: 20px; 
 #hint { padding: 8px 10px; color: var(--soft); }
 #hint:empty { display: none; }
 #panel h3 { padding: 6px 10px 6px; font-size: 12.5px; font-weight: 550; color: var(--soft); }
-#ready + h3 { margin-top: 10px; }
+#ready + h3, #waves + h3 { margin-top: 10px; }
 /* No half words of the loading page below the panel. */
 body:has(#panel:not([hidden])) #cover > * { visibility: hidden; }
 @media (max-height: 720px) { #panel { padding-top: 3vh; } }
@@ -278,7 +280,7 @@ body:has(#panel:not([hidden])) #cover > * { visibility: hidden; }
 @media (max-width: 440px) { #bar { gap: 8px; } #names, #bell { display: none; } #tools button { min-width: 34px; padding: 0 7px; } #credit { gap: 4px; font-size: 8.3px; } }
 @media (max-width: 380px) { .group button { min-width: 34px; } #see span { display: none; } #see { padding: 0 8px; } }
 @media (max-height: 480px) { #spot { top: auto; } #guide { max-height: calc(100dvh - 76px); } #map { width: 92px; height: 92px; } }
-@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+@media (prefers-reduced-motion: reduce) { *, ::before, ::after { transition: none !important; animation: none !important; } }
 /* Most phones: the word says more than the pin. The narrowest ones have room for the pin only. */
 @media (min-width: 381px) and (max-width: 400px) { #see svg { display: none; } #see { padding: 0 10px; } }
 @media (max-width: 340px) { #tools button { min-width: 30px; padding: 0 5px; } }
@@ -345,6 +347,8 @@ body:has(#panel:not([hidden])) #cover > * { visibility: hidden; }
   #pads button.on, #pads button:active { background: rgb(255 255 255 / .92); color: var(--ink); }
   .menu #pads { visibility: hidden; }
   #pads .air, .aloft #pads .bike { display: none; } .aloft #pads .air { display: grid; }
+  /* At a beach with waves there is one more, where nothing was before: a tap meant for the bell must not lead out to sea. */
+  #paddle svg { margin-bottom: -2px; } #paddle span { font-size: 11.5px; } #pads #paddle { order: -1; } body:not(.shore) #pads #paddle { display: none; }
 }
 @media (pointer: coarse) and (max-height: 480px) {
   #spot > div { max-width: calc(50vw - 230px); }
@@ -361,7 +365,7 @@ body:has(#panel:not([hidden])) #cover > * { visibility: hidden; }
   /* Two and one beside them, or the uppermost would lie on the map. */
   #pads { display: grid; gap: 8px; bottom: max(10px, env(safe-area-inset-bottom)); justify-items: center; } #pads button { width: 52px; height: 52px; } #pads .big { width: 66px; height: 66px; }
   .lefty #pads { direction: rtl; } .lefty #credit { right: auto; left: calc(var(--left) + 4px); }
-  #pads [data-hold=hop], #pads [data-hold=up] { grid-area: 1 / 1; } #pads #ring, #pads [data-hold=down] { grid-area: 2 / 1; } #pads #fly { grid-area: 2 / 2; }
+  #pads [data-hold=hop], #pads [data-hold=up] { grid-area: 1 / 1; } #pads #ring, #pads [data-hold=down] { grid-area: 2 / 1; } #pads #paddle { grid-area: 1 / 2; } #pads #fly { grid-area: 2 / 2; }
 }
 
 /* The drawing itself is a good place to put a thumb. Leave the whole gesture to the street underneath. */

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { Light, Sky } from '../sky';
 import { Pair, Pass, SIFT, SOUND, WHERE } from './kit';
+import { shutter } from './lens';
 import { LIT, type Sunlit } from './touch';
 
 // The air. It gets thinner with height and lies thickest over water and in hollows. It hides what is far away behind the colour
@@ -49,9 +50,10 @@ export class Air {
   }
 
   private ray() {
-    const on: Record<string, THREE.IUniform> = { ...this.common, ...this.on, ...this.sun.on, tOld: { value: null }, uEye: { value: new THREE.Vector3() }, uSize: { value: new THREE.Vector2() }, uFresh: { value: 1 }, uSteps: { value: STEPS } };
+    const on: Record<string, THREE.IUniform> = { ...this.common, ...this.on, ...this.sun.on, tOld: { value: null }, uEye: { value: new THREE.Vector3() }, uSize: { value: new THREE.Vector2() }, uFresh: { value: 1 }, uSteps: { value: STEPS }, uKeen: { value: 0 } };
     return new Pass(on, /* glsl */ `
-      varying vec2 vUv; uniform highp sampler2D tOld; uniform mat4 uTurn, uPast; uniform vec3 uEye; uniform vec2 uSize; uniform float uReach, uFrame, uFresh, uOpen, uSteps;
+      varying vec2 vUv; uniform highp sampler2D tOld; uniform mat4 uTurn, uPast; uniform vec3 uEye; uniform vec2 uSize; uniform float uReach, uFrame, uFresh, uOpen, uSteps, uKeen;
+      float alike(float a, float b) { return 1. - smoothstep(.06, .2, abs(min(a, 2000.) / min(b, 2000.) - 1.)); }
       ${WHERE} ${SOUND} ${AIR} ${SIFT} ${LIT}
       void main() {
         ivec2 at = min(ivec2(gl_FragCoord.xy) * 4 + 2, ivec2(uSize) - 1); float d = texelFetch(tDepth, at, 0).x; vec2 uv = (vec2(at) + .5) / uSize;
@@ -62,7 +64,14 @@ export class Air {
         }
         // Goes on from the last frame where that saw the same thing.
         vec4 c = uPast * vec4(v, 1.); vec2 then_ = c.xy / c.w * .5 + .5, old = textureLod(tOld, then_, 0.).xy;
-        float same = uFresh > .5 || any(lessThan(then_, vec2(0.))) || any(greaterThan(then_, vec2(1.))) ? 0. : 1. - smoothstep(.06, .2, abs(min(old.y, 2000.) / min(t, 2000.) - 1.));
+        // Where a wave sinks and gives way to the sky, one must not take the thin air in front of the wave for that in front of the sky: it would trail a dark band behind it. Only points that lie as far away count, if need be some a little further off.
+        if (uKeen > .5) {
+          vec2 size = vec2(textureSize(tOld, 0)), p = then_ * size - .5, f = fract(p); ivec2 i = ivec2(floor(p)), top = ivec2(size) - 1; vec3 got = vec3(0.);
+          for (int k = 0; k < 4; k++) { ivec2 o = ivec2(k & 1, k >> 1); vec2 s = texelFetch(tOld, clamp(i + o, ivec2(0), top), 0).xy, g = mix(1. - f, f, vec2(o)); got += vec3(s, 1.) * alike(s.y, t) * g.x * g.y; }
+          if (got.z < .02) for (int k = 0; k < 8; k++) { float a = float(k) * .785398 + noise; vec2 s = texelFetch(tOld, clamp(i + ivec2(round(vec2(cos(a), sin(a)) * (k % 2 == 0 ? 3. : 6.))), ivec2(0), top), 0).xy; got += vec3(s, 1.) * alike(s.y, t); }
+          old = got.z > 0. ? got.xy / got.z : vec2(0.);
+        }
+        float same = uFresh > .5 || any(lessThan(then_, vec2(0.))) || any(greaterThan(then_, vec2(1.))) ? 0. : alike(old.y, t);
         float all = sound(old.x + old.y) ? mix(sum, old.x, same * .9) : sum;
         gl_FragColor = vec4(sound(all) ? min(all, 1e3) : 0., sound(t) ? min(t, 30000.) : 30000., 0., 1.);
       }`);
@@ -92,7 +101,7 @@ export class Air {
     this.on.uReach.value = Math.min(this.sun.reach, 320);
     this.shafts.turn();
     const on = this.march.on;
-    on.tOld.value = this.shafts.was.texture; on.uFresh.value = fresh ? 1 : 0; on.uSteps.value = poor ? 7 : STEPS; on.uEye.value.copy(eye); on.uSize.value.copy(size);
+    on.tOld.value = this.shafts.was.texture; on.uFresh.value = fresh ? 1 : 0; on.uSteps.value = poor ? 7 : STEPS; on.uKeen.value = 1 - shutter.value; on.uEye.value.copy(eye); on.uSize.value.copy(size);
     this.march.run(r, this.shafts.now);
     this.on.tShafts.value = this.shafts.now.texture;
   }

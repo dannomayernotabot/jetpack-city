@@ -84,7 +84,10 @@ class Past {
 export const water = {
   uWaveA: { value: null as THREE.Texture | null }, uWaveB: { value: null as THREE.Texture | null }, uMirror: { value: null as THREE.Texture | null }, uMirrorM: { value: new THREE.Matrix4() },
   /** How many steps to look for things close by that are mirrored: fewer on weak computers. */ uSteps: { value: 14 },
+  /** How high the waves of the wind are: see blow. */ uWind: { value: 1 }, /** How much the sun on the water close by breaks up in sparks. */ uSparks: { value: 0 },
 };
+/** How hard the wind blows on all water: 1 is the light breeze that there always is, 0 none at all, above 1 a gale, which tears foam off the waves. sparks: 1 for whoever sits in the water, 0 for everybody else. */
+export const blow = (much: number, sparks = 0) => { water.uWind.value = much; water.uSparks.value = sparks; };
 /** wanted: for how many more pictures the waves move and the last picture is kept. Streets without water in sight do not pay for either; the far sea is content with waves that stand still. */
 const waves = new Waves();
 let past: Past, wanted = 2;
@@ -96,10 +99,11 @@ export function mirror(r: THREE.WebGLRenderer, pic: THREE.Texture, camera: THREE
 
 /** For any material with an environment, once the environment is declared. Everything here is in the axes of the world. */
 export const WATER = /* glsl */ `
-uniform sampler2D uWaveA, uWaveB, uMirror; uniform mat4 uMirrorM; uniform int uSteps;
+uniform sampler2D uWaveA, uWaveB, uMirror; uniform mat4 uMirrorM; uniform int uSteps; uniform float uWind, uSparks;
 const vec2 WIND = vec2(${(-Math.sin(WIND)).toFixed(4)}, ${Math.cos(WIND).toFixed(4)});
 /** The slope of the surface at a point, and how much slope there is in waves too small to be seen from here. rest: 1 in a breeze, less where it is sheltered. */
 vec3 wavesAt(vec2 p, float rest) {
+  rest *= uWind;
   vec2 q = vec2(dot(p, WIND), dot(p, vec2(-WIND.y, WIND.x))), dx = dFdx(p), dy = dFdy(p); float a = dot(dx, dx), b = dot(dy, dy), px = pow(max(a * b, 1e-12), .25);
   // Gusts pass over the water, and between them lie long calm streaks.
   float gust = vnoise(q / vec2(210., 120.) - vec2(uTime * .02, 0.)) * .65 + vnoise(q / vec2(47., 31.) - vec2(uTime * .06, 0.)) * .35, bend = vnoise(q / 260.) * 60.;
@@ -146,6 +150,13 @@ vec3 mirrorAt(vec3 at, vec3 r, float sg, float away_) {
   c = mix(c, sum / max(all, .001), all / 4.);
   return mix(c, found, hit);
 }
+/** From close by the sun on the water is not one white patch but a thousand sparks, each on a ripple of its own, as large as one can just see them. much: how much of it there would be at p; px: how wide a pixel is there. */
+float sparks_(float much, vec2 p, float px) {
+  much /= 1. + much * .9; float near_ = uSparks * (1. - smoothstep(.25, 1.6, px)); if (near_ <= 0. || much < .004) return much;
+  float o = clamp(log2(.11 / max(px, 1e-3)), -2., 3.), f = exp2(floor(o)), t = uTime * 1.3; vec2 q = p * f * 2.1;
+  float a = vnoise(q + vec2(t, -.6 * t)) + vnoise(q.yx * 1.31 - vec2(.8 * t, t)), b = vnoise(q * 2. + vec2(t, -.6 * t)) + vnoise(q.yx * 2.62 - vec2(.8 * t, t));
+  return much * mix(1., .05 + 2.1 * smoothstep(1.18, 1.58, mix(a, b, fract(o))), near_);
+}
 /**
  * The light that comes from water. at: the point; v: the way to the eye; s: its slope and the slopes too small to see; under: light out of the water itself;
  * l and sun: the way to the sun and its light.
@@ -159,9 +170,27 @@ vec3 waterLight(vec3 at, vec3 v, float away_, vec3 s, vec3 under, vec3 l, vec3 s
   vec3 c = mix(under, mirrorAt(at, r, sg, away_), shine);
   // The sun, once in each wave that has the right slope: close by single flashes, far away a broad road of light.
   vec3 h = normalize(l + v); float var = s.z + .0009; vec2 off = h.xz / max(h.y, .05) + s.xy; float p = exp(-dot(off, off) / (2. * var)) / (6.2832 * var), f = .02 + .98 * pow(1. - max(dot(v, h), 0.), 5.);
-  c += sun * min(p * f / (4. * pow(max(h.y, .2), 4.) * max(low + sg * .6, .04)), 26.) * smoothstep(-.02, .03, l.y);
+  float glint = min(p * f / (4. * pow(max(h.y, .2), 4.) * max(low + sg * .6, .04)), 26.); if (uSparks > 0.) { vec3 dx = dFdx(at), dy = dFdy(at); glint = sparks_(glint, at.xz + vec2(3.1, 7.7), pow(max(dot(dx, dx) * dot(dy, dy), 1e-16), .25)); }
+  c += sun * glint * smoothstep(-.02, .03, l.y);
   return c;
 }`;
+
+/** Where the flat sheet makes room for waves that rise and sink: see leaveRoom. Nothing is left out while the second number of uRoom[2] is not above the first. */
+const room = { uRoom: { value: Array.from({ length: 3 }, () => new THREE.Vector4()) }, uRoomHue: { value: new THREE.Vector4() }, uRoomRun: { value: new THREE.Vector2() } };
+/**
+ * A turned rectangle in the world in which somebody else draws the sea, all in metres. at: a place in it; along and ahead: its two directions, each of length 1; along it
+ * reaches from a to b, ahead from back up to front + slant * (the metres along). The flat water around it takes on the colour, as 0xrrggbb, and has its own again after reach metres. Null: the sheet is whole.
+ */
+export interface Room { at: [x: number, z: number]; along: [x: number, z: number]; ahead: [x: number, z: number]; from: number; to: number; back: number; front: number; slant: number; colour: number; reach: number }
+export function leaveRoom(r: Room | null) {
+  const [a, b, c] = room.uRoom.value; if (!r) { c.set(0, 0, 0, 0); flowPast(0, 0); return; }
+  a.set(...r.at, ...r.along); b.set(...r.ahead, r.front, r.slant); c.set(r.from, r.to, r.back, 0);
+  const g = (s: number) => (((r.colour >> s) & 255) / 255) ** 2.2 * 0.55; room.uRoomHue.value.set(g(16), g(8), g(0), 1 / Math.max(r.reach, 1e-3));
+}
+/** All water runs past, so many metres by now: for somebody who surfs on and on while the picture stays with him. */
+export const flowPast = (x: number, z: number) => { room.uRoomRun.value.set(x, z); };
+/** Whoever draws the sea instead says so with each picture, or the ripples would stand still and the mirror stay empty. */
+export const keepStirring = () => { wanted = 3; };
 
 /** The sheet of water in the streets' own scene. grid: metres along the shore and out from it, in the strip where it washes up; everywhere else the second is large. The colour's fourth byte says how sheltered the water is, from 0 for the sea to 4 for a basin. */
 export function waterMaterial() {
@@ -169,9 +198,13 @@ export function waterMaterial() {
   m.onBeforeRender = () => { wanted = 3; };
   return patch(m, 'water', [
     'attribute vec4 tint; attribute vec2 grid; varying vec4 vTint; varying vec2 vGrid; varying vec3 vAt;', 'vTint = tint; vGrid = grid; vAt = (modelMatrix * vec4(position, 1.)).xyz;',
-  ], ['varying vec4 vTint; varying vec2 vGrid; varying vec3 vAt;', 'float sRough = 1., sMetal = 0.; vec3 sGlow = vec3(0.); diffuseColor.rgb = pow(vTint.rgb, vec3(2.2)) * .55;', ''],
+  ], ['varying vec4 vTint; varying vec2 vGrid; varying vec3 vAt; uniform vec4 uRoom[3], uRoomHue; uniform vec2 uRoomRun;', /* glsl */ `float sRough = 1., sMetal = 0.; vec3 sGlow = vec3(0.); diffuseColor.rgb = pow(vTint.rgb, vec3(2.2)) * .55; float own_ = 1.;
+    if (uRoom[2].y > uRoom[2].x) { // somebody else draws the sea in there
+      vec2 d = vAt.xz - uRoom[0].xy; float u = dot(d, uRoom[0].zw), n = dot(d, uRoom[1].xy); vec2 o = max(vec2(uRoom[2].x, uRoom[2].z) - vec2(u, n), vec2(u - uRoom[2].y, n - uRoom[1].z - uRoom[1].w * u));
+      if (max(o.x, o.y) < 0.) discard; own_ = smoothstep(0., 1., length(max(o, 0.)) * uRoomHue.w); diffuseColor.rgb = mix(uRoomHue.rgb, diffuseColor.rgb, own_);
+    }`, ''],
   (s) => s.replace('#include <lights_pars_begin>', `#include <lights_pars_begin>\n${WATER}\n${current}`).replace('#include <opaque_fragment>', /* glsl */ `
-    { float away_ = length(vViewPosition); vec3 v = normalize(cameraPosition - vAt), s = wavesAt(vAt.xz, mix(1., .12, min(1., vTint.a * 255. / 64.)));
+    { float away_ = length(vViewPosition); vec3 v = normalize(cameraPosition - vAt), s = wavesAt(vAt.xz + uRoomRun, mix(1., .12, min(1., own_ * vTint.a * 255. / 64.)));
       // A stream between walls lies in the light of the town, not in that of the open water.
       bool running = vTint.a * 255. > 72.;
       vec3 under = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse * (running ? vec3(1.) : uLxAll[${LIT.apart}].rgb), white = under / max(diffuseColor.rgb, vec3(1e-3)), l = vec3(0., 1., 0.), sun = vec3(0.);
@@ -191,7 +224,7 @@ export function waterMaterial() {
         float foam = (1. - smoothstep(reach - .3, reach + .25, d)) * smoothstep(.36, .66, lace + .3 * (1. - smoothstep(0., .5, d))) + .55 * smoothstep(.62, .8, lace) * (1. - smoothstep(reach, reach * 2.8, d));
         outgoingLight = mix(outgoingLight, white * .62, clamp(foam, 0., .9) * (1. - smoothstep(45., 160., away_)));
       } }
-    #include <opaque_fragment>`), water);
+    #include <opaque_fragment>`), { ...water, ...room });
 }
 
 /** What a boat leaves behind it: a lane of churned water, and the two arms of its bow wave. A flat strip each, its length and width come from the boat. */

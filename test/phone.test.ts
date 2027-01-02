@@ -53,6 +53,13 @@ it('pedals, steers and brakes from where the thumb came down', () => {
   thumb.up(1, 4); expect(thumb.read(4.1, 5, 400)).toEqual({ go: 0, brake: 0, turn: 0 }); expect(told.twice).toBe(0);
 });
 
+it('belongs to the same hand however far it slides', () => {
+  const sides: boolean[] = [], thumb = new Thumb({ twice: () => {}, look: () => {}, rests: (left) => { sides.push(left); } }); thumb.down(1, 136, 520, 0); let now = 1;
+  for (const x of [156, 190, 230, 330, 380, 300, 136]) { thumb.move(1, x, 520); thumb.read((now += 0.1), 9, 390); } expect(new Set(sides)).toEqual(new Set([true]));
+  // Where it lies when something new begins is the middle.
+  thumb.move(1, 240, 560); thumb.again(); expect(thumb.read((now += 0.1), 9, 390)).toEqual({ go: 1, brake: 0, turn: 0 });
+});
+
 it('starts lighter after a death, and only then, and gets more after a good ride', () => {
   expect(after(null, false).step).toBe(3); // nobody knows this phone yet
   const well = { stage: 'riding', at: 90, away: true, well: true };

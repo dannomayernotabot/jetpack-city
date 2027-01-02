@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { Air, COVER } from './film/air';
 import { Clock, HALF, Pass, SHEET, SOUND, SPLIT, steps, WHERE } from './film/kit';
-import { Eye, Film } from './film/lens';
+import { Eye, Film, shutter } from './film/lens';
 import { Body } from './film/marks';
 import { SHINE } from './film/mirror';
 import { Steady, tremble } from './film/steady';
@@ -333,6 +333,9 @@ export class Post {
     scene.children = []; to.dispose(); to.depthTexture?.dispose(); for (const l of suns) l.dispose();
   }
 
+  /** The next picture has nothing to do with the last one, as where a film is cut: nothing of that one is kept. */
+  cut() { this.fresh = true; }
+
   /** Films the same moment over and over, until the picture has settled. For photographs. */
   settle(s: Shot, n = 40) { this.fresh = true; for (let i = 0; i < n; i++) this.draw({ ...s, dt: 0.1 }); }
 
@@ -356,7 +359,7 @@ export class Post {
     const ride = this.film.ride, me = ride.uMe.value.setFromMatrixPosition(s.me.matrixWorld), long = Math.min(5, 1.5 / Math.max(sky.towards.y, 0.05));
     ride.uShadow.value.copy(me).addScaledVector(sky.towards, -long); ride.uShadow.value.y = me.y;
     me.applyMatrix4(this.view); ride.uShadow.value.applyMatrix4(this.view); ride.uGo.value.copy(go).applyMatrix3(new THREE.Matrix3().setFromMatrix4(this.view));
-    ride.uOpen.value = fresh || this.step > 5 || go.length() < 0.01 ? 0 : Math.min(0.6, 0.009 / Math.max(s.dt, 1e-3)); // open for as long at any number of pictures per second
+    ride.uOpen.value = fresh || this.step > 5 || go.length() < 0.01 ? 0 : Math.min(0.6, 0.009 / Math.max(s.dt, 1e-3)) * shutter.value; // open for as long at any number of pictures per second
 
     this.n++;
     const of = this.scale > 0.95 ? 16 : Math.round(8 / this.scale ** 2) * 2, [jx, jy] = tremble(this.n, of), p = P.elements, f = F.elements;
@@ -404,7 +407,7 @@ export class Post {
     part('eye and glow', () => this.eye.run(r, pic, sun, l.night, s.dt, fresh));
     // The last step goes to the page and may have to wait for it, which would count as work. So it is timed on a picture of its own.
     this.clock.stop();
-    const develop = (to: THREE.WebGLRenderTarget | null) => this.film.run(r, pic, this.eye.pair.now.texture, sun, tint, l.night, this.scale > 0.95 ? 0.55 : 0.8, to);
+    const develop = (to: THREE.WebGLRenderTarget | null) => this.film.run(r, pic, this.eye.pair.now.texture, sun, tint, l.night, (this.scale > 0.95 ? 0.55 : 0.8) + 0.3 * (1 - shutter.value), to);
     if (this.timing) { const t = new THREE.WebGLRenderTarget(this.out.x, this.out.y, { depthBuffer: false }); part('film', () => develop(t)); t.dispose(); }
     develop(null);
     if (first && (first.added.size || first.wait.length || (flying && fresh)) && !this.pending) this.pending = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);

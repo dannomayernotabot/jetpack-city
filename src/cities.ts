@@ -1,4 +1,4 @@
-import { CITIES, type Place } from './places';
+import { CITIES, WAVES, type Place } from './places';
 
 export interface Found extends Place { detail: string }
 
@@ -397,10 +397,22 @@ export function suggest(text: string, most = 7): Found[] {
   return all().map((c) => ({ c, fit: fits(text, c.name, c.detail, c.also) })).filter((o) => o.fit).sort((a, b) => +(b.fit > 1) - +(a.fit > 1)).slice(0, most).map(({ c: { also: _, ...c } }) => c);
 }
 
+/** Nobody types the little sign in Teahupoʻo, or only as an apostrophe. */
+const typed = (s: string) => plain(s.replace(/[ʻ'’]/g, '')).split(' ');
+/** Breaks for what was typed into the search: those that are surely meant, by how their name begins or a word like "surf", and those of a country or an island, which may as well be somebody on the way to another town there. Two letters are not enough for any: most who type "ba" want Barcelona. */
+export function wavesFor(text: string): { sure: typeof WAVES; maybe: typeof WAVES } {
+  const all = typed(text), words = all.filter((w) => !/^(surf(ing|er)?|waves?)$/.test(w)), asked = words.length < all.length;
+  const has = (where: string, least: number) => words.every((w) => w.length >= least && typed(where).some((o) => o.startsWith(w)));
+  const named = (b: Place) => (asked || words.join('').length > 2) && typed(b.name).join(' ').startsWith(words.join(' '));
+  const sure = !all[0] ? [] : WAVES.filter((b) => named(b) || (asked && has(`${b.name} ${b.more.split('.')[0]} ${b.also}`, 2)));
+  return { sure, maybe: WAVES.filter((b) => !sure.includes(b) && has(`${b.name} ${b.more.split('.')[0]} ${b.also}`, 3)) };
+}
+
 const near = (a: Found, b: Found) => Math.hypot(a.lat - b.lat, (a.lon - b.lon) * Math.cos((a.lat * Math.PI) / 180)) < 0.35;
 /** Puts two lists together. What is on show already keeps its place, so that nothing jumps away under the finger. */
 export function join(first: Found[], more: Found[], most = 8): Found[] {
   const out = [...first];
-  for (const m of more) if (!out.some((o) => (plain(o.name) === plain(m.name) && near(o, m)) || (o.name === m.name && o.detail === m.detail))) out.push(m);
+  // A break often has the name of its town. Whoever wants to ride there must still find it.
+  for (const m of more) if (!out.some((o) => !o.surf === !m.surf && ((plain(o.name) === plain(m.name) && near(o, m)) || (o.name === m.name && o.detail === m.detail)))) out.push(m);
   return out.slice(0, most);
 }

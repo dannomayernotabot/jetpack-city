@@ -55,6 +55,7 @@ New York has an early version, and [Jos](cities/jos/NOTES.md) in Nigeria, by [mu
 | `T` | Afternoon or night, dry or in the rain. Cities with snow stay dry |
 | `V` | See the rider, or ride from the saddle |
 | `C` | Ride in another city |
+| `U` | Surf, at any beach with waves. See [Surfing](#surfing) |
 | `N` `B` `M` `R` | Labels, bell, sound, back to the street |
 | Drag | Look around |
 
@@ -63,6 +64,24 @@ New York has an early version, and [Jos](cities/jos/NOTES.md) in Nigeria, by [mu
 Click or tap the round map to open a large one. Search it for a place or an address, or pick any point to drop in right there.
 
 The link button copies a link to where you are.
+
+## Surfing
+
+Open the list of cities and press **Go surfing**. Five famous breaks are waiting: Snapper Rocks, Jeffreys Bay, Pipeline, Teahupoʻo and Nazaré. Or ride to any other beach that looks out to sea and press `U`.
+
+| Key | What it does |
+| --- | --- |
+| `W` or up | Paddle as the wave lifts you. On the wave, pump for speed |
+| `Space` | Stand up, when the needle is in the green. On the wave, hold it to crouch and let go at the lip to jump |
+| `A` `D` or left and right | Up the face, or down it for speed. Which is which depends on the way the wave breaks |
+| `S` or down | Stall, so that the tube catches up with you |
+| `Shift` | Grab the board in the air, or let the tail slide on the wave |
+| `M` | Sound off, or on again |
+| `Esc` | Back to the card, and from there to the beach |
+
+**On a phone,** rest a thumb on the water to paddle and slide it to steer. **Jump**, **Stall** and **Grab** are buttons.
+
+Surf all day without a clock, or enter the contest: your best two waves count, and five judges score each of them. Five contests make a world tour. Goals at every famous break earn stars, and stars open new boards. Different moves close to the falling lip count most, and a fall loses the tricks you have not yet banked.
 
 ## Run it yourself
 
@@ -89,7 +108,7 @@ npm run dev
 
 This site sets no cookies and shows no ads. It counts visits with [GoatCounter](https://www.goatcounter.com/help/privacy), so its author sees daily totals: how many people came, from which site and country, with which browser and screen size, and which cities they opened. A place that isn't in our city menu is only counted as "Another place". Where you ride in a city and what you search for are never part of the count. GoatCounter keeps your IP address in memory for up to eight hours, so that it counts you only once, and never stores it. A copy of the game on another address counts nothing.
 
-Your browser keeps a few small notes for your next visit: your choices for sound, labels and view, and which hints you no longer need. A phone also notes how the last start went, so that the game can show less if the phone ran out of memory. These notes never leave your device.
+Your browser keeps a few small notes for your next visit: your choices for sound, labels and view, which hints you no longer need, and from surfing your stars, records, board and place in the world tour. A phone also notes how the last start went, so that the game can show less if the phone ran out of memory. These notes never leave your device.
 
 The pages are hosted by GitHub Pages, and your browser talks directly to the services listed below. All of them see your IP address. The map services also see which parts of the map you load. The search service, Photon, sees what you type or the coordinates you enter. If you search on the large map, it also sees roughly where you are in the city. When we have no list of landmarks for a city, your browser also asks Wikipedia for the sights around you, so Wikipedia sees which area you are in.
 
@@ -105,6 +124,7 @@ Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright
 - Heights from the [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) on AWS, with [these sources](https://github.com/tilezen/joerd/blob/master/docs/attribution.md).
 - Outlines, heights, uses and materials of buildings from [Overture Maps](https://overturemaps.org/), under the ODbL, with [these sources](https://docs.overturemaps.org/attribution/). If it cannot be reached, the street map has to do.
 - Woods from [ESA WorldCover](https://esa-worldcover.org/) 2021 (CC BY 4.0), as part of Overture Maps. © ESA WorldCover project / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium.
+- The five surf breaks were placed with the help of satellite pictures. Contains modified Copernicus Sentinel data (2021–2024).
 - Finer heights of the land, where there are any, from [Mapterhorn](https://mapterhorn.com/), with [these sources](https://mapterhorn.com/attribution).
 - Aerial photos of the United States from [The National Map](https://www.usgs.gov/programs/national-geospatial-program/national-map) of the U.S. Geological Survey, in the public domain. You never see the photos themselves. Without them, trees are scattered by chance.
 - The houses and trees along Aspen Street in Steamboat Springs were measured on the public-domain USGS [3DEP](https://www.usgs.gov/3d-elevation-program) laser scan CO_CONMGaps_D24 (2024). Outlines also draw on OpenStreetMap and the city's 2003 building layer. The city's 2016 aerial was a visual reference for roofs, trees, paths, drives, fences and poles. Building years came from the Routt County and City parcel layer. House styles, fences and porch lamps draw on the city's 2025 Historic Preservation Design Guidelines.

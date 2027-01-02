@@ -3,7 +3,8 @@ import { distance } from './shared/geo';
 import type { Kind, Sight } from './guide';
 
 export interface Place { name: string; lat: number; lon: number; cc: string; /** Compass bearing to look along at the start. */ look?: number; /** The point is something to look at, not where to stand. */ see?: boolean; /** Stand right there, even if it is not a street. Without a bearing the spot may be in a house or on water, and the nearest open ground is meant. */ exact?: boolean; /** Up on the bridge there, not below it. */ top?: boolean; /** The name of a whole town: begin where most is going on. */ town?: boolean; /** Keep the search result until the first streets are ready. */ result?: Stop;
-  /** From the bicycle to the subject, metres east and south, then degrees up. */ aim?: [number, number, number] }
+  /** From the bicycle to the subject, metres east and south, then degrees up. */ aim?: [number, number, number];
+  /** Out on the water there, on a board: the id of a break, or 'here'. See src/surf/visit.ts. */ surf?: string }
 
 export const HOME: Place = { name: 'Seattle', lat: 47.60932, lon: -122.33942, cc: 'us', look: 239 };
 
@@ -34,6 +35,14 @@ export const READY: Place[] = [HOME, ...added.filter((c) => c.state === 'ready')
 const NEXT = ['New York'];
 export const SOON: Place[] = [...existing.filter((c) => NEXT.includes(c.name)), ...added.filter((c) => c.state === 'soon').map((c) => c.start)];
 export const CITIES: Place[] = [...new Set([...READY, ...existing, ...SOON])];
+/** The surf breaks in the menu, and the beach in front of each. Everything else about them comes only when somebody paddles out: src/surf/breaks.ts. also: what people may look for instead. */
+export const WAVES: (Place & { surf: string; more: string; also: string })[] = [
+  { name: 'Snapper Rocks', more: 'Australia. Long and friendly', also: 'gold coast coolangatta queensland', lat: -28.16289, lon: 153.54892, cc: 'au', look: 340, exact: true, surf: 'snapper' },
+  { name: 'Jeffreys Bay', more: 'South Africa. Fast, and it goes on forever', also: 'jbay j-bay eastern cape', lat: -34.03095, lon: 24.93226, cc: 'za', look: 85, exact: true, surf: 'jeffreys' },
+  { name: 'Pipeline', more: 'Hawaiʻi. Tubes over a reef', also: 'banzai oahu north shore usa', lat: 21.66468, lon: -158.05192, cc: 'us', look: 305, exact: true, surf: 'pipeline' },
+  { name: 'Teahupoʻo', more: 'Tahiti. The heaviest lip there is', also: 'french polynesia', lat: -17.86108, lon: -149.24939, cc: 'pf', look: 206, exact: true, surf: 'teahupoo' },
+  { name: 'Nazaré', more: 'Portugal. Giants, behind a jet ski', also: 'praia do norte big', lat: 39.60637, lon: -9.08385, cc: 'pt', look: 312, exact: true, surf: 'nazare' },
+];
 
 /** A place to jump to. With a bearing it says where to stand, without one a street with a good view of it is looked for. */
 export interface Stop extends Sight {
@@ -371,17 +380,18 @@ export async function around(text: string, at: { lat: number; lon: number }, rea
 export function readHash(hash: string): Place | null {
   let text: string;
   try { text = decodeURIComponent(hash.replace(/^#/, '')); } catch { return null; } // a link that was cut off or mangled
-  const [lat, lon, bearing, cc, ...name] = text.split(','), [look, ...offset] = (bearing ?? '').split('~');
+  const [lat, lon, bearing, cc, ...name] = text.split(','), [look, ...behind] = (bearing ?? '').split('~'), surf = /^surf=([\w.-]{1,5000})$/.exec(behind.at(-1) ?? '')?.[1], offset = surf ? behind.slice(0, -1) : behind;
   const a = parseFloat(lat), b = parseFloat(lon), c = parseFloat(look);
   if (!Number.isFinite(a) || !Number.isFinite(b) || Math.abs(a) > 85 || Math.abs(b) > 180) return null;
   const p: Place = { lat: a, lon: b, look: Number.isFinite(c) ? c : undefined, ...(look === 'to' ? { see: true } : look === 'town' ? { town: true } : /^(-?[\d.]+)?!(top)?$/.test(look) ? { exact: true, ...(look.endsWith('top') ? { top: true } : {}) } : {}), cc: /^[a-z]{2}$/i.test(cc ?? '') ? cc : '', name: name.join(',').slice(0, 60) || 'Somewhere' };
   const [x, z, up] = offset.map(Number);
   if (p.exact && p.look !== undefined && offset.length === 3 && Math.hypot(x, z) <= 1000 && Math.abs(up) <= 90) p.aim = [x, z, up];
+  if (surf) p.surf = surf;
   return p;
 }
 export function writeHash(p: Place): string {
   // A metre more or less puts somebody on the wrong side of a wall.
   const at = (v: number) => v.toFixed(p.exact ? 6 : 5), aim = p.aim ? '~' + p.aim.map((v) => +v.toFixed(2)).join('~') : '';
   const exact = p.exact ? `!${p.top ? 'top' : ''}${aim}` : '';
-  return `#${at(p.lat)},${at(p.lon)},${p.look !== undefined ? Math.round(p.look) + exact : p.see ? 'to' : p.town ? 'town' : exact},${p.cc},${encodeURIComponent(p.name)}`;
+  return `#${at(p.lat)},${at(p.lon)},${p.look !== undefined ? Math.round(p.look) + exact : p.see ? 'to' : p.town ? 'town' : exact}${p.surf ? `~surf=${p.surf}` : ''},${p.cc},${encodeURIComponent(p.name)}`;
 }

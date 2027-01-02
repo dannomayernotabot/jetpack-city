@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { Pair, Pass, SOUND, WHERE } from './kit';
+import { shutter } from './lens';
 
 /** Where the camera trembles to within a pixel, frame after frame: spots that fill it evenly. */
 export function tremble(n: number, of: number): [number, number] {
@@ -16,8 +17,8 @@ export class Steady {
   readonly pair = new Pair({ type: THREE.HalfFloatType, depthBuffer: false });
   private pass: Pass;
   constructor(common: Record<string, THREE.IUniform>, pic: THREE.Texture, mark: THREE.Texture) {
-    this.pass = new Pass({ ...common, tPic: { value: pic }, tMark: { value: mark }, tWas: { value: null }, uOut: { value: new THREE.Vector2() }, uBlend: { value: 0 }, uStill: { value: 0 }, uFresh: { value: 1 }, uScale: { value: 1 } }, /* glsl */ `
-      varying vec2 vUv; uniform sampler2D tPic; uniform highp sampler2D tMark, tWas; uniform vec2 uIn, uOut, uJit; uniform mat4 uPast; uniform float uBlend, uStill, uFresh, uScale, uBase;
+    this.pass = new Pass({ ...common, tPic: { value: pic }, tMark: { value: mark }, tWas: { value: null }, uOut: { value: new THREE.Vector2() }, uBlend: { value: 0 }, uStill: { value: 0 }, uFresh: { value: 1 }, uScale: { value: 1 }, uLive: { value: 0 } }, /* glsl */ `
+      varying vec2 vUv; uniform sampler2D tPic; uniform highp sampler2D tMark, tWas; uniform vec2 uIn, uOut, uJit; uniform mat4 uPast; uniform float uBlend, uStill, uFresh, uScale, uLive, uBase;
       ${WHERE} ${SOUND}
       // Brightness and two colour differences, squeezed so that a lamp does not outweigh everything around it.
       vec3 pack(vec3 c) { c *= uBase; c /= 1. + max(c.r, max(c.g, c.b)); return vec3(dot(c, vec3(.25, .5, .25)), .5 * (c.r - c.b), dot(c, vec3(-.25, .5, -.25))); }
@@ -30,16 +31,16 @@ export class Steady {
         near = (s + n0 + n1 + n2 + n3).rgb * .2; s = s * w.x * w.y + (n0 * a.y + n1 * d.y) * w.x + (n2 * a.x + n3 * d.x) * w.y; return s.rgb / s.a;
       }
       void main() {
-        vec2 p = vUv * uIn; ivec2 c = ivec2(floor(p + uJit)), top = ivec2(uIn) - 1, at = c; vec4 wire = vec4(0.); float near_ = 2., all = 0., most = 0.;
+        vec2 p = vUv * uIn; ivec2 c = ivec2(floor(p + uJit)), top = ivec2(uIn) - 1, at = c; vec4 wire = vec4(0.); float near_ = 2., last_ = 0., all = 0., most = 0.;
         vec3 sum = vec3(0.), m1 = vec3(0.), m2 = vec3(0.), lo = vec3(9.), hi = vec3(-9.);
         for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
           ivec2 q = clamp(c + ivec2(i, j), ivec2(0), top); vec3 s = pack(texelFetch(tPic, q, 0).rgb); vec2 d = vec2(q) + .5 - uJit - p; float w = exp(-dot(d, d) * uScale), z = texelFetch(tDepth, q, 0).x;
-          sum += s * w; all += w; most = max(most, w); m1 += s; m2 += s * s; lo = min(lo, s); hi = max(hi, s); if (z < near_ || (z == near_ && q == c)) { near_ = z; at = q; }
+          sum += s * w; all += w; most = max(most, w); m1 += s; m2 += s * s; lo = min(lo, s); hi = max(hi, s); last_ = max(last_, z); if (z < near_ || (z == near_ && q == c)) { near_ = z; at = q; }
           vec4 k = texelFetch(tMark, q, 0); if (k.z > 2.5) wire = k;
         }
         // The way of the nearest thing around counts, or edges would be torn off what they belong to.
         vec2 uv = (vec2(at) + .5 - uJit) / uIn; vec4 mark = wire.z > .5 && texelFetch(tMark, at, 0).z < .5 ? wire : texelFetch(tMark, at, 0), then_ = uPast * vec4(place(uv, near_), 1.); float far_ = away(near_); far_ = sound(far_) ? min(far_, 6e4) : 6e4; // what is kept has room for no more, and the far mountains would become endless
-        vec2 way = mark.z > .5 ? mark.xy : uv - (then_.xy / then_.w * .5 + .5), was = vUv - way; float moved = length(way * uOut), move = clamp(moved * 1.5 - .1, 0., 1.);
+        vec2 way = mark.z > .5 ? mark.xy / min(mark.z, 1.) : uv - (then_.xy / then_.w * .5 + .5), was = vUv - way; float moved = length(way * uOut), move = clamp(moved * 1.5 - .1, 0., 1.);
         vec3 now = sum / all, mean = m1 / 9., wide = sqrt(max(m2 / 9. - mean * mean, 0.));
         if (uFresh > .5 || any(lessThan(was, vec2(0.))) || any(greaterThan(was, vec2(1.)))) { gl_FragColor = vec4(unpack(now), far_); return; }
         // Where the light has changed, as on the road in front of a car, the old picture gets the new light and keeps its grain. Else the limits below would turn every bright grain into a square.
@@ -51,6 +52,8 @@ export class Steady {
         vec3 room = min(wide * mix(2.4, 1.05, move), max(hi - mean, mean - lo)) + 2e-4, o = old - mean, k3 = abs(o / room); float k = max(k3.x, max(k3.y, k3.z)); if (k > 1.) old = mean + o / k;
         // What was hidden behind something nearer has no past worth keeping.
         float hidden = move * smoothstep(.12, .4, 1. - textureLod(tWas, was, 0.).a / (mark.z > .5 ? far_ : min(then_.w, 6e4))), share = mix(max(1. / (uStill + 2.), .045), .1, move) * mix(1., .35 + .65 * most, step(uScale, 1.7));
+        // Ripples and what they mirror go other ways than the water that carries them, so where a film is to be sharp old pictures of water count for less, until somebody holds the camera still. Its edges go the way of the water, and need the old pictures to be smooth.
+        if (uLive > 0. && mark.z > .5 && mark.z < 1.2) share += uLive * (1. - smoothstep(4., 16., uStill)) * (last_ < 1. ? smoothstep(.85, .95, far_ / away(last_)) : 0.);
         old = mix(old, now, max(share, hidden * .45));
         vec3 r = unpack(old); gl_FragColor = vec4(sound(r) ? r : unpack(now), far_);
       }`);
@@ -58,7 +61,7 @@ export class Steady {
   /** still: for how many frames the camera has not moved. */
   run(r: THREE.WebGLRenderer, still: number, fresh: boolean, scale: number, blend = 0) {
     const u = this.pass.on; this.pair.turn();
-    u.uBlend.value = blend; u.tWas.value = this.pair.was.texture; u.uStill.value = still; u.uFresh.value = fresh ? 1 : 0; u.uScale.value = scale > 0.95 ? 2.2 : 1.6; u.uOut.value.set(this.pair.now.width, this.pair.now.height);
+    u.uBlend.value = blend; u.tWas.value = this.pair.was.texture; u.uStill.value = still; u.uFresh.value = fresh ? 1 : 0; const keen = 1 - shutter.value, full = scale > 0.95; u.uScale.value = full ? 2.2 + 1.2 * keen : 1.6; u.uLive.value = keen * (full ? 0.4 : 0.15); u.uOut.value.set(this.pair.now.width, this.pair.now.height);
     this.pass.run(r, this.pair.now);
   }
 }
