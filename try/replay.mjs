@@ -40,6 +40,14 @@ for (const r of mine) {
   all.push({ i: r.i, name: r.name, at: r.at, drawn: r.drawn, glsl: [r.vs.length, r.fs.length], ...o });
   if (o.link > 700 || !o.ok) console.log(`#${r.i} ${r.name} compile ${o.compile} link ${o.link} draws ${JSON.stringify(o.draws)} ${o.ok ? '' : 'FAILED ' + o.log}`);
 }
+// What Microsoft's own compiler makes of the kept ones, to see which loops it unrolls.
+import { spawnSync } from 'node:child_process';
+import { existsSync, readdirSync } from 'node:fs';
+const kits = 'C:/Program Files (x86)/Windows Kits/10/bin', fxc = existsSync(kits) ? readdirSync(kits).map((d) => `${kits}/${d}/x64/fxc.exe`).filter((f) => existsSync(f)).at(-1) : null;
+for (const r of all) if (r.slow && fxc) {
+  writeFileSync('a.hlsl', /\/\/ COMPILER INPUT HLSL BEGIN([\s\S]*)\/\/ COMPILER INPUT HLSL END/.exec(r.slow[1])?.[1] ?? ''); const t = Date.now();
+  const o = spawnSync(fxc, ['/nologo', '/T', 'ps_5_0', '/O2', '/E', 'main', '/Fc', 'a.asm', 'a.hlsl'], { encoding: 'utf8' }); r.fxc = Date.now() - t; try { r.asm = readFileSync('a.asm', 'utf8'); } catch { r.asm = String(o.stderr).slice(0, 2000); }
+}
 writeFileSync(out, JSON.stringify(all));
 console.log('TOTAL', all.length, 'programs; compile', all.reduce((s, r) => s + r.compile, 0), 'link', all.reduce((s, r) => s + r.link, 0), 'draws', all.reduce((s, r) => s + Object.values(r.draws).reduce((q, d) => q + parseInt(d), 0), 0), 'ms');
 await b.close(); server.close(); process.exit(0);
