@@ -3,7 +3,7 @@ import { plan as machine } from '../machine';
 import type { World } from '../world';
 import { cover } from './cover';
 import { GRASSY } from './ground';
-import { LIT } from './light';
+import { LIT, shadows } from './light';
 import { NOISE, patch } from './materials';
 import { soils } from './textures';
 
@@ -18,7 +18,7 @@ const plan = (wide: number, points: number, step: number): Plan => {
   return { wide, points, step, map, own: { uHow: { value: map.textures[0] }, uWhat: { value: map.textures[1] }, uFrom: { value: new THREE.Vector4() } }, last: new THREE.Vector3(NaN, 0, NaN), version: -1, wait: 0 };
 };
 /** A blade is thin and moves: two looks at the shadows are enough, and nobody sees what it mirrors, except that it gleams when you look towards the sun. That is most of what a meadow costs. */
-const plain = (s: string) => s.replace('#include <shadowmap_pars_fragment>', THREE.ShaderChunk.shadowmap_pars_fragment.replace('int many = 5;', 'int many = 2;').replace(/ if \([^)]+\) many = 9;/, '').replace(/part = smoothstep\([^;]+\* known;/, 'part = 0.;')).replace('#include <lights_fragment_maps>', `{ float to_ = max(dot(normalize(litAt - cameraPosition), uLxAll[${LIT.sun}].xyz), 0.); reflectedLight.directDiffuse *= 1. + 1.6 * to_ * to_; }`);
+const plain = (s: string) => s.replace('#include <shadowmap_pars_fragment>', shadows(true)).replace('#include <lights_fragment_maps>', `{ float to_ = max(dot(normalize(litAt - cameraPosition), uLxAll[${LIT.sun}].xyz), 0.); reflectedLight.directDiffuse *= 1. + 1.6 * to_ * to_; }`);
 /** The layer of the camera that sees nothing but the ground. */
 export const FLOOR = 5;
 
