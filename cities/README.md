@@ -187,6 +187,7 @@ If an obvious fault needs engine work, document it, show the contributor the evi
 ## Checklist before publishing
 
 - [ ] Two consecutive rounds on new streets found no obvious flaws. No blocked starts, bare walls, floating parts or flicker on the ride.
+- [ ] From the start and every stop, hold the up arrow for 15 seconds. The bike stops in front of the sight or passes it. It never starts over water, sinks into steps or rides through a wall. Still pictures do not show this.
 - [ ] The opening is unmistakable. At least four in five sights could only be here. Every landmark is at least 60% in clear view. Check the silhouette and entrances against the photo by day and the lighting at night.
 - [ ] Give only the final `blind.jpg` to a fresh reviewer. Ask “Which city is this, and what does each picture show?” Compare with `blind-answers.txt`. They should recognise the city and at least four in five sights. Record misses, fix weak views and repeat the hunt and blind test after changes.
 - [ ] Only the allowed files and the city's generated data changed. Complete sources and replace every TODO in NOTES.md.

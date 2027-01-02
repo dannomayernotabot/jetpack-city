@@ -1,7 +1,7 @@
 import type { City } from '../../src/city';
 
 export default {
-  state: 'soon',
+  state: 'ready',
   author: 'danno',
   start: { name: 'Nantes', cc: 'fr', lat: 47.21492, lon: -1.54895, look: 0, exact: true },
   stops: [
@@ -10,7 +10,7 @@ export default {
     { name: 'Place Royale', kind: 'Square', lat: 47.21432, lon: -1.55820, look: 330, exact: true, up: 6 },
     { name: 'Basilique Saint-Nicolas', kind: 'Church', lat: 47.21490, lon: -1.55783, look: 5, exact: true, up: 34 },
     { name: 'Théâtre Graslin', kind: 'Stage', lat: 47.21305, lon: -1.56223, look: 0, exact: true, up: 8 },
-    { name: 'Tour LU', kind: 'Tower', lat: 47.21596, lon: -1.54684, look: 140, exact: true, up: 15 },
+    { name: 'Tour LU', kind: 'Tower', lat: 47.215816, lon: -1.546655, look: 140, exact: true, up: 15 },
     { name: "Grand Éléphant · Machines de l'île", kind: 'Landmark', lat: 47.20628, lon: -1.56572, look: 55, exact: true, up: 6 },
     { name: 'Carrousel des Mondes Marins', kind: 'Landmark', lat: 47.20545, lon: -1.56790, look: 10, exact: true, up: 12 },
     { name: 'Grue Titan jaune', kind: 'Landmark', lat: 47.20465, lon: -1.56990, look: 12, exact: true, up: 20 },

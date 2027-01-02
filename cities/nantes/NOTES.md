@@ -34,7 +34,7 @@ Pins are latitude, longitude, bearing. These were followed from round to round. 
 
 ## What I checked
 
-One worker, an AI assistant (Claude), did the building and every review pass. No second person has judged these pictures. Models were measured from the outlines in OpenStreetMap: castle ways and towers, cathedral way 28379422, theatre way 28770310, Nefs way 32488638, Tour Bretagne way 332647397. Heights come from its tags or are estimated from the photos.
+One worker, an AI assistant (Claude), did the building and every review pass. Fresh agents judged them before the city opened, see below. Models were measured from the outlines in OpenStreetMap: castle ways and towers, cathedral way 28379422, theatre way 28770310, Nefs way 32488638, Tour Bretagne way 332647397. Heights come from its tags or are estimated from the photos.
 
 - **Round 1**, before building: generic boxes for every landmark, a floating slab at the Nefs, pins inside buildings at the cathedral and two others.
 - **Round 2**, day and night: a windowless wall on Place Royale, the map's own pool showing beside the fountain, bare turrets at Saint-Nicolas, night lights too strong, a tree across the Butte Sainte-Anne view. All fixed and seen again from the same pins.
@@ -48,7 +48,13 @@ One worker, an AI assistant (Claude), did the building and every review pass. No
 
 Random streets were drawn by a script from the named streets in OpenStreetMap, without choosing. Repeats were left out of the last two rounds.
 
-- **Blind test**: all 14 pictures were matched to their sights before the answers were opened, but by the same assistant that built them. It is not proof that a stranger would know them. A fresh look is welcome.
+- **Blind test**, 1 January 2027: a fresh agent got only the numbered pictures. It named Nantes, certain, and all 14 views. Saint-Nicolas (80%), Trentemoult and the Butte Sainte-Anne (85%) were the least sure.
+
+Before opening, 1 and 2 January 2027, by fresh agents who had not seen the city:
+
+- **Round 10**, all sights by day and night, 12 streets drawn by a script and rides: the tracks beside the Tour LU climbed onto a torn deck, the pool at the start had a gap in its rim, and a roof stuck out beside the Théâtre Graslin. All mended and ridden again.
+- **Round 11**, a ride straight ahead from the start and every stop, and ten other streets: the bike sank into the steps of the theatre and the platform of the cathedral. Both are solid now. The Tour LU stop stood in a car lane on the bridge and moved down to the street.
+- Left open: riding on below the Pont de la Rotonde, the low end of the bridge cuts through the rider for a moment.
 
 ## Reviewed views
 

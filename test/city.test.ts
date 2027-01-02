@@ -11,9 +11,9 @@ it('keeps the menu and the sights together when a city moves to a folder', () =>
   expect(stopsOf(detroit.start)).toBe(detroit.stops);
 });
 
-it('offers Steamboat after Seattle and keeps addresses after its landmarks', () => {
+it('offers Steamboat and keeps addresses after its landmarks', () => {
   const city = FOLDERS.get('steamboat-springs')!;
-  expect(READY[1]).toBe(city.start);
+  expect(READY).toContain(city.start);
   const stops = stopsOf(city.start);
   expect(stops.findIndex((s) => s.everyday)).toBe(15);
   expect(stops.slice(15)).toHaveLength(33);

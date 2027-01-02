@@ -55,11 +55,18 @@
 
 ## What I checked
 
-The start is Campus Martius. Compare Michigan Central Station from the park, the Guardian Building from below and the Fox Theatre from across the street. The pale station arches, copper-coloured piers and vertical theatre sign should all be in frame.
+The start is the walk through Roosevelt Park to Michigan Central Station. Compare Michigan Central Station from the park, the Guardian Building from below and the Fox Theatre from across the street. The pale station arches, copper-coloured piers and vertical theatre sign should all be in frame.
 
 The Ambassador Bridge stop now looks out from Riverside Park.
 
 Start west of the survey at 42.3528076, -83.157. Continue east to Trumbull at -83.0791383 and look 157° for the tree beside the shops. At 42.353829, -83.049863 look 154° along the four concrete lanes of the Chrysler Freeway toward the exit sign.
+
+Before opening, 1 and 2 January 2027, by fresh agents who had not seen the city:
+
+- Blind test with sixteen numbered pictures: Detroit, certain, and fifteen of the sixteen views. Capitol Park was taken for another downtown park.
+- Round one, all sights by day and night, 12 streets drawn by a script and five rides: no fault that blocks. Mended: the glowing ball field in Riverside Park, and three church towers that Second Baptist Church does not have.
+- Round two, a ride straight ahead from the start and every stop, and ten other streets: the bike went through the Guardian Building, which had no solid outline. It has one now, and both ways in were ridden again.
+- Left open: coarse far ground in the first seconds of the arrival, and a torn shape below the Wilkins Street bridge that shows only from the I-75 roadway.
 
 ## Reviewed views
 
@@ -70,5 +77,4 @@ Start west of the survey at 42.3528076, -83.157. Continue east to Trumbull at -8
 
 The height map estimates foliage in Midtown and nearby neighbourhoods. It cannot identify species or the precise spot where a trunk meets the pavement. Other streets still use the game's ordinary planting. Map contributors have recorded wall materials on relatively few buildings. Shops still need individual research.
 
-The Ambassador Bridge uses three pieces. New models should use the landmark kit and add collision outlines where the older models lack them.
-The Detroit Institute of Arts and Eastern Market still use the ordinary map buildings. New models should use the landmark kit and add collision outlines where the older models lack them.
+The brick and concrete shades of Second Baptist Church are estimates.

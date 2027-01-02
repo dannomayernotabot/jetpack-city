@@ -35,7 +35,12 @@ So if you have tokens to spare, give them to a city you love.
 | ![The Space Needle, downtown Seattle and Mount Rainier from Kerry Park](docs/kerry-park.jpg) | ![Snow on Ninth Street in Steamboat Springs, with Howelsen Hill at its end](docs/steamboat-springs.jpg) |
 | Where most of our work goes: Pike Place Market, the Space Needle, a football game at Lumen Field, the Ballard Locks and more. | Downtown, the ski hills and the hot springs. [Find your way around](docs/steamboat-springs.md). |
 
-New York and Detroit have early versions. Everywhere else, the game builds the streets, hills and buildings from open map data while you ride.
+| Detroit | Nantes, France | Mumbai, India |
+| --- | --- | --- |
+| ![The park walk to Michigan Central Station in Detroit](docs/detroit.jpg) | ![The castle of the dukes of Brittany behind its reflecting pool in Nantes](docs/nantes.jpg) | ![The Chhatrapati Shivaji Maharaj Terminus in Mumbai](docs/mumbai.jpg) |
+| Michigan Central, Comerica Park, the Motown Museum, Eastern Market and Belle Isle. | The castle, the cathedral, the Tour LU and the machines on the island. Came in as [a pull request](https://github.com/dannomayernotabot/jetpack-city/pull/16). | The great terminus, the Gateway of India, Marine Drive and Haji Ali. Built by [Shreyas9400](https://github.com/Shreyas9400). |
+
+New York has an early version, and [Jos](cities/jos/NOTES.md) in Nigeria, by [mubbie](https://github.com/mubbie), is nearly ready. Everywhere else, the game builds the streets, hills and buildings from open map data while you ride.
 
 ## Riding
 

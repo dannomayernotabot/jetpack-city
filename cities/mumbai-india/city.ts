@@ -1,7 +1,7 @@
 import type { City } from '../../src/city';
 
 export default {
-  state: 'soon',
+  state: 'ready',
   author: 'Shreyas9400',
   start: { name: 'Mumbai', lat: 18.93965, lon: 72.83445, cc: 'in', look: 84, exact: true },
   stops: [
@@ -12,13 +12,13 @@ export default {
     { name: 'Rajabai Clock Tower', kind: 'Tower', lat: 18.92975, lon: 72.82925, look: 95, exact: true, up: 20 },
     { name: 'Chhatrapati Shivaji Maharaj Vastu Sangrahalaya', kind: 'Museum', lat: 18.92639, lon: 72.832164, look: 44, exact: true, up: 9 },
     { name: 'Gateway of India', kind: 'Monument', lat: 18.922431, lon: 72.834235, look: 147, exact: true, up: 9 },
-    { name: 'Taj Mahal Palace', kind: 'Landmark', lat: 18.921849, lon: 72.834262, look: 266, exact: true, up: 16 },
+    { name: 'Taj Mahal Palace', kind: 'Landmark', lat: 18.92225, lon: 72.83415, look: 240, exact: true, up: 16 },
     { name: 'Asiatic Society Town Hall', kind: 'Library', lat: 18.931842, lon: 72.835640, look: 90, exact: true, up: 12 },
     { name: 'Marine Drive', kind: 'Water', lat: 18.9405, lon: 72.8237, look: 350, exact: true, up: 2 },
     { name: 'Mahalaxmi Dhobi Ghat', kind: 'Neighborhood', lat: 18.982204, lon: 72.824969, look: 12, exact: true, up: -14, lift: 10 },
-    { name: 'Haji Ali Dargah', kind: 'Mosque', lat: 18.981735, lon: 72.808979, look: 348, exact: true, up: 5 },
+    { name: 'Haji Ali Dargah', kind: 'Mosque', lat: 18.981735, lon: 72.808979, look: 342, exact: true, up: 5 },
     { name: 'Siddhivinayak Temple', kind: 'Temple', lat: 19.01665, lon: 72.829847, look: 67, exact: true, up: 15 },
-    { name: 'Bandra–Worli Sea Link', kind: 'Bridge', lat: 19.04176, lon: 72.81853, look: 195, exact: true, up: 6 },
+    { name: 'Bandra–Worli Sea Link', kind: 'Bridge', lat: 19.04180, lon: 72.81856, look: 192, exact: true, up: 6 },
     { name: 'Mount Mary Basilica', kind: 'Church', lat: 19.04647, lon: 72.82216, look: 82, exact: true, up: 20 },
   ],
 } satisfies City;
