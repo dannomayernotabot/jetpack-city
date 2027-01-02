@@ -73,6 +73,7 @@ export const FILES: File[] = [
   { at: [[47.647291, -122.30462], [47.65289, -122.299814]], local: true, load: () => import('./regatta') },
   { at: [[-22.912157, -43.230187]], load: async () => ({ stadium: [(await import('./rio')).MARACANA] }) },
   { at: [[37.5718, 126.988]], local: true, load: () => import('./seoul') },
+  { at: [37.512541, 37.553852, 37.471207].flatMap(lat => [127.102658, 127.050563, 127.154753].map((lon): [number, number] => [lat, lon])), local: true, load: () => import('./seoul/lotte') }, // 4.6 km + 3.8 km each way keeps even the corners inside REACH (12 km).
   { at: [[48.86, 2.3], [51.5, -0.1], [35.66, 139.75], [37.82, -122.48]], load: () => import('./famous') },
   { at: [[51.5, -0.1], [-22.95, -43.21], [40.71, -74.0], [41.89, 12.49], [37.795, -122.4], [48.87, 2.34], [52.37, 4.93], [35.71, 139.81], [38.89, -77.04], [-33.86, 151.22]], load: () => import('./more') },
 ];

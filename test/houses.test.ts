@@ -160,6 +160,25 @@ describe('what a building is', () => {
     neighbours([...low, under, tower], () => 0);
     expect([under.hi, tower.hi]).toEqual([0, 35]);
   });
+  it('keeps a part without a height no higher than its own building, beside a far taller tower', () => {
+    const tower = [0, 1, 2, 3, 4, 5].map(i => raw(300 + i, 300, 40, { hi: 555 })), whole = raw(350, 300, 80, { hi: 61, hidden: true }), mall = raw(352, 302, 76), free = raw(350, 200, 76);
+    const heights = (list: Raw[]) => readHouses(list, 1800, regionFor(37.5125, 127.1027, 'kr'), 7, () => false, true).map(h => h.h);
+    expect(heights([...tower, whole, mall, free]).slice(-2)[0]).toBe(61);
+    expect(heights([...tower, whole, mall, free]).at(-1)).toBeGreaterThan(61);
+    expect(heights([...tower, { ...whole, hi: 0, floors: 10 }, mall]).at(-1)).toBeCloseTo(35.6);
+    // Low neighbours do not flatten a part that is most of the building, but a small wing may be low.
+    const low = tower.map(o => ({ ...o, hi: 12 }));
+    expect(heights([...low, whole, mall]).at(-1)).toBe(61);
+    expect(heights([...low, whole, raw(352, 302, 30)]).at(-1)).toBeLessThan(20);
+    // Without a height for the whole building, the guess stays as it was.
+    expect(heights([...tower, { ...whole, hi: 0 }, mall]).at(-1)).toBeGreaterThan(61);
+  });
+  it('learns nothing about a building from what a model replaces beside it', () => {
+    const pieces = [0, 1, 2, 3, 4, 5].map(i => raw(300 + i * 20, 300, 18, { hi: 555, use: 'office' })), beside = raw(425, 300, 30, { use: 'shop' });
+    const height = (gone: boolean) => readHouses([...pieces, beside], 1800, regionFor(37.5125, 127.1027, 'kr'), 7, x => gone && x < 424, true).at(-1)!.h;
+    expect(height(false)).toBeGreaterThan(300);
+    expect(height(true)).toBeLessThan(80);
+  });
   it('draws a car park as one, and no cottages between towers', () => {
     const region = regionFor(42.3314, -83.0458, 'us'), towers = [0, 1, 2, 3, 4, 5].map((i) => raw(300 + i * 60, 300, 40, { hi: 70, use: 'office' }));
     const list = readHouses([...towers, raw(320, 360, 40, { hi: 14, use: 'parking' }), raw(420, 360, 14, { hi: 5 }), raw(1200, 1200, 10, { hi: 6, use: 'house' }), raw(1000, 1000, 70, { hi: 8, use: 'works' })], 1800, region, 7, () => false, true);
