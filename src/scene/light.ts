@@ -146,8 +146,12 @@ vec3 lxLamps(vec3 p, vec3 flat_, vec3 n) {
 }
 `;
 
-/** The sun behind three shadow maps. Heights along the light are measured towards the sun. */
-const SHADOWS = /* glsl */ `
+// Turn the whole spiral once per pixel. Its first n points fill a disc of radius sqrt(n).
+const disc = Array.from({ length: 9 }, (_, i) => [Math.cos(i * 2.399963), Math.sin(i * 2.399963)].map((v) => glsl(v * Math.sqrt(i + 0.5))));
+/** Looks at one shadow map, written out one by one: a loop is a little shorter to compile, but slower to draw. */
+const looks = (map: number, from: number, to: number) => disc.slice(from, to).map(([x, y]) => `texture(directionalShadowMap[${map}], at + ox * ${x} + oy * ${y})`).join(' + ');
+/** The sun behind three shadow maps. Heights along the light are measured towards the sun. thin: for blades of grass, with two looks and without the wide soft edges. */
+export const shadows = (thin = false) => /* glsl */ `
 /** How far below the top of whatever shades it the last point asked for lies, in metres along the light. */
 float lxDeep = 0.;
 #if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 2
@@ -169,25 +173,23 @@ float lxShadow(vec3 p, vec3 n) {
   vec2 slope = clamp(-m.xy / max(m.z, .1), -7., 7.), a = abs(q.xy - uLxAll[${LIT.maps}].xy), b = abs(q.xy - uLxAll[${LIT.maps + 1}].xy); float turn = lxGrain(), rim = .92 + fract(turn * 7.31) * .06;
   bool first = max(a.x, a.y) < rim * uLxAll[${LIT.maps}].w, second = first || max(b.x, b.y) < rim * uLxAll[${LIT.maps + 1}].w;
   // c: the map that is read, r: width of the soft edge in metres, other: what is known from elsewhere, and how much of it counts.
-  vec4 c = first ? uLxAll[${LIT.maps}] : second ? uLxAll[${LIT.maps + 1}] : uLxAll[${LIT.maps + 2}]; float texel = c.w * ${glsl(2 / SHARP)}, r = .5, other = 1., part; int many = 5;
+  vec4 c = first ? uLxAll[${LIT.maps}] : second ? uLxAll[${LIT.maps + 1}] : uLxAll[${LIT.maps + 2}]; float texel = c.w * ${glsl(2 / SHARP)}, r = .5, other = 1., part${thin ? ', many = 2.' : ', many = 5.'};
   if (second) {
     // How far above does the thing that throws the shadow stand? The farther, the softer its edge.
     vec4 o = first ? uLxAll[${LIT.over}] : uLxAll[${LIT.over + 1}]; float side = first ? 0. : 1., known = step(1e-6, o.w), k = .5 / max(o.w, .001); vec2 w = clamp((q.xy - o.xy) * k + .5, .003, .997);
     float high = (textureLod(uLxOver, vec2((w.x + side) * .5, w.y), 0.).a + o.z - q.z) * known; lxDeep = max(high, 0.);
-    r = clamp(high * uLxAll[${LIT.sun}].w, texel * 1.3, first ? 1.1 : 2.6); if (r >= texel * 2.5) many = 9;
-    part = smoothstep(${glsl(2.5 / SOFT)}, ${glsl(5 / SOFT)}, r * k) * known; if (part > 0.) other = lxVeil(w, side, q.z - o.z, r * k);
+    r = clamp(high * uLxAll[${LIT.sun}].w, texel * 1.3, first ? 1.1 : 2.6);
+    ${thin ? 'part = 0.;' : `if (r >= texel * 2.5) many = 9.; part = smoothstep(${glsl(2.5 / SOFT)}, ${glsl(5 / SOFT)}, r * k) * known; if (part > 0.) other = lxVeil(w, side, q.z - o.z, r * k);`}
   } else {
     vec2 d = abs(q.xy - c.xy); float below = lxShaded(p.xz) - p.y; lxDeep = max(below, 0.);
     other = 1. - smoothstep(-1.2, 1.2, below); part = smoothstep(.88, 1., max(d.x, d.y) / c.w);
   }
   if (part >= 1.) return other;
-  float k = .5 / c.w, s = 0., t = turn * 6.283185, lift = .012 + texel * (.35 + .8 * (abs(slope.x) + abs(slope.y))); vec2 v = vec2(cos(t), sin(t)) * (r * inversesqrt(float(many)));
-  vec3 at = vec3((q.xy - c.xy) * k + .5, (c.z - q.z - lift) * ${glsl(1 / DEEP)});
-  for (int i = 0; i < 9; i++) {
-    if (i >= many) break; vec2 o = v * sqrt(float(i) + .5); vec3 l = at + vec3(o * k, dot(o, slope) * -${glsl(1 / DEEP)}); v = mat2(${glsl(Math.cos(2.399963))}, ${glsl(Math.sin(2.399963))}, -${glsl(Math.sin(2.399963))}, ${glsl(Math.cos(2.399963))}) * v;
-    if (first) s += texture(directionalShadowMap[0], l); else if (second) s += texture(directionalShadowMap[1], l); else s += texture(directionalShadowMap[2], l);
-  }
-  return mix(s / float(many), other, part);
+  float k = .5 / c.w, s, t = turn * 6.283185, lift = .012 + texel * (.35 + .8 * (abs(slope.x) + abs(slope.y))); vec2 v = vec2(cos(t), sin(t)) * (r * inversesqrt(many)), w = vec2(-v.y, v.x);
+  // at: the place in the map and its height, ox and oy: one step along the disc and across.
+  vec3 at = vec3((q.xy - c.xy) * k + .5, (c.z - q.z - lift) * ${glsl(1 / DEEP)}), ox = vec3(v * k, dot(v, slope) * -${glsl(1 / DEEP)}), oy = vec3(w * k, dot(w, slope) * -${glsl(1 / DEEP)});
+  ${[0, 1, 2].map((map) => `${['if (first)', 'else if (second)', 'else'][map]} { s = ${looks(map, 0, thin ? 2 : 5)};${thin || map > 1 ? '' : ` if (many > 5.) s += ${looks(map, 5, 9)};`} }`).join('\n  ')}
+  return mix(s / many, other, part);
 }
 #else
 float lxShadow(vec3 p, vec3 n) { float below = lxShaded(p.xz) - p.y; lxDeep = max(below, 0.); return (1. - smoothstep(-1.5, 1.5, below)); }
@@ -198,7 +200,7 @@ const chunk = THREE.ShaderChunk as Record<string, string>;
 // Fills in place of three's own: one sun, no light that is the same everywhere.
 chunk.lights_pars_begin += LIGHTS;
 chunk.shadowmap_pars_vertex = ''; chunk.shadowmap_vertex = '';
-chunk.shadowmap_pars_fragment = SHADOWS;
+chunk.shadowmap_pars_fragment = shadows();
 {
   const from = chunk.lights_fragment_begin, sun = from.indexOf('#if ( NUM_DIR_LIGHTS > 0 ) && defined( RE_Direct )'), after = from.indexOf('#if ( NUM_RECT_AREA_LIGHTS > 0 )'), rest = from.indexOf('#if defined( RE_IndirectDiffuse )');
   if (sun < 0 || after < sun || rest < after) throw new Error('three has changed its light code');
