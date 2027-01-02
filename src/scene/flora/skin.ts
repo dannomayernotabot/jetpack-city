@@ -3,28 +3,48 @@ import barkC from '../../assets/flora/bark-c.webp?url';
 import barkN from '../../assets/flora/bark-n.webp?url';
 import cardsC from '../../assets/flora/cards-c.webp?url';
 import cardsN from '../../assets/flora/cards-n.webp?url';
+import ficusC from '../../assets/flora/ficus-c.webp?url';
+import ficusN from '../../assets/flora/ficus-n.webp?url';
+import mangoC from '../../assets/flora/mango-c.webp?url';
+import mangoN from '../../assets/flora/mango-n.webp?url';
+import podC from '../../assets/flora/monkeypod-c.webp?url';
+import podN from '../../assets/flora/monkeypod-n.webp?url';
+import palmsC from '../../assets/flora/palms-c.webp?url';
+import palmsN from '../../assets/flora/palms-n.webp?url';
 import { back, moving } from '../film/marks';
 import { LIT } from '../light';
 import { makeRoom, world as shared } from '../materials';
 import { sheet, small } from '../pack';
+import { BARK } from './body';
 import type { Look } from './grow';
 
 /** Brightness that the leaves on the cards have on average: see plain() in tools/plants/cards.mjs. */
 const MEAN = 0.3;
+/** Green boughs between the flowers, in linear light. */
+export const FOLIAGE = [.045, .09, .032];
 /** Barks on their picture, and moss as the last one. */
 const BARKS = 5;
 
-export interface Pictures { cards: THREE.Texture; slopes: THREE.Texture; bark: THREE.DataArrayTexture; size: number }
+interface Page { cards: THREE.Texture; slopes: THREE.Texture; cut: number }
+export interface Pictures { leaves: Page; palms: Page; monkeypod: Page; ficus: Page; mango: Page; bark: THREE.DataArrayTexture }
 export async function pictures(): Promise<Pictures> {
-  const tiny = small(), size = tiny ? 1024 : 2048, part = tiny ? 256 : 512;
-  const flat = (url: string) => sheet(url, tiny ? [size, size] : undefined);
-  const [cards, slopes, c, n] = await Promise.all([flat(cardsC), flat(cardsN), sheet(barkC, [part, part * BARKS]), sheet(barkN, [part, part * BARKS])]);
-  slopes.colorSpace = THREE.NoColorSpace;
+  const tiny = small(), part = tiny ? 256 : 512;
+  const page = async (colour: string, normal: string, size: [number, number], cut = 0) => {
+    const flat = (url: string) => sheet(url, tiny ? size : undefined);
+    const [cards, slopes] = await Promise.all([flat(colour), flat(normal)]);
+    slopes.colorSpace = THREE.NoColorSpace;
+    return { cards, slopes, cut };
+  };
+  const [leaves, palms, monkeypod, ficus, mango, c, n] = await Promise.all([
+    page(cardsC, cardsN, [1024, 1024]), page(palmsC, palmsN, [512, 672]),
+    page(podC, podN, [768, 256], 0.365), page(ficusC, ficusN, [768, 256], 0.5), page(mangoC, mangoN, [768, 256], 0.5),
+    sheet(barkC, [part, part * BARKS]), sheet(barkN, [part, part * BARKS]),
+  ]);
   const g = new OffscreenCanvas(part, part * BARKS).getContext('2d', { willReadFrequently: true })!, all = new Uint8Array(part * part * 4 * BARKS * 2);
   for (const [k, t] of [c, n].entries()) { g.drawImage(t.image as ImageBitmap, 0, 0); all.set(g.getImageData(0, 0, part, part * BARKS).data, k * part * part * 4 * BARKS); t.dispose(); }
   const bark = new THREE.DataArrayTexture(all, part, part, BARKS * 2);
   Object.assign(bark, { format: THREE.RGBAFormat, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, magFilter: THREE.LinearFilter, minFilter: THREE.LinearMipmapLinearFilter, generateMipmaps: true, anisotropy: 4, needsUpdate: true });
-  return { cards, slopes, bark, size };
+  return { leaves, palms, monkeypod, ficus, mango, bark };
 }
 
 /** Moves a plant in the wind: the trunk as a whole, each bough, and the leaves on it. The shadow moves the same way. Needs `transformed` and an instance.
@@ -51,7 +71,12 @@ export const AGAINST = /* glsl */ `
   float against_(vec3 p, mat4 v) { return .5 - .5 * dot(normalize(p), (v * vec4(uLxAll[${LIT.sun}].xyz, 0.)).xyz); }`;
 /** Bark as light, from what a screen shows. The scans were taken in different light. k: its place on the picture. */
 export const WOOD = /* glsl */ `
-  vec3 wood_(vec3 c, float k) { return pow(c, vec3(2.2)) * (k < .5 ? vec3(1.5, 1.6, 1.9) : k < 1.5 ? vec3(1.7, 2.5, 3.6) : k < 2.5 ? vec3(1.6, 1.75, 1.9) : vec3(1.25)); }`;
+  bool root_() { return floor(vLeaf.w * 8. + .5) == ${BARK.root}.; }
+  float bark_() { return (root_() ? ${BARK.smooth}. : floor(vLeaf.w * 8. + .5)) - 1.; }
+  vec3 wood_(vec3 c, float k) {
+    if (root_()) c *= mix(vec3(1.), vec3(1.24, .91, .78), vCard.y);
+    return pow(c, vec3(2.2)) * (k < .5 ? vec3(1.5, 1.6, 1.9) : k < 1.5 ? vec3(1.7, 2.5, 3.6) : k < 2.5 ? vec3(1.6, 1.75, 1.9) : vec3(1.25));
+  }`;
 /** Two versions of a plant take each other's place point by point. own.x: from 0 to 1 what is there of the one that comes, below 0 what the one that goes has to give up, 2 all. uCome: the same for all new plants together, when they take the place of the simple trees. */
 export const SWAP = /* glsl */ `
   // Another pattern in each picture. The camera puts many of them together, so that no dots are seen.
@@ -71,21 +96,38 @@ const WAYS = /* glsl */ `
   vec3 px_ = dFdx(vViewPosition), py_ = dFdy(vViewPosition); vec2 ux_ = dFdx(vCard), uy_ = dFdy(vCard); float turned_ = sign(ux_.x * uy_.y - uy_.x * ux_.y);
   vec3 along_ = normalize(py_ * ux_.y - px_ * uy_.y) * turned_, up_ = normalize(py_ * ux_.x - px_ * uy_.x) * turned_;`;
 
+/** Cutoffs measured on the packed sprays. Only the monkeypod's fine pinnae start to fade beyond the third mip. */
+export const COVER = /* glsl */ `
+  uniform float uCut;
+  vec4 card_(vec2 uv) {
+    vec2 size_ = uCut > 0. ? vec2(1536., 512.) : vec2(textureSize(uCards, 0));
+    vec2 step_ = fwidth(uv) * size_; float lod = log2(max(max(step_.x, step_.y), 1.));
+    // Seen edge on, a spray can become a single transparent texel. Keep at least eight across.
+    vec4 c = texture(uCards, uv, uCut > 0. ? min(0., 6. - lod) : 0.);
+    float cut = min(.42 + .026 * lod, max(uCut, .58 - .026 * lod));
+    c.a *= uCut > 0. ? .42 / cut : 1. + .13 * lod;
+    return c;
+  }`;
+
 /** Leaves and needles of all plants. scene/light.ts lets the sun and the sky shine through whatever is marked with LEAF, by vShade: 0 inside the crown, 1 outside. */
-export function leafSkin(p: Pictures): THREE.MeshLambertMaterial {
-  const m = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, alphaTest: 0.42, alphaToCoverage: true });
+export function leafSkin(p: Page): THREE.MeshLambertMaterial {
+  // marks.ts softens only above the cutoff. On a minified spray that would thin the measured coverage a second time.
+  const m = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, alphaTest: 0.42, alphaToCoverage: !p.cut });
   Object.assign(moving(m).defines!, { LEAF: '', CROWN: '' });
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, { uTime: shared.time, uWas: shared.was, ...back, uCards: { value: p.cards }, uSlopes: { value: p.slopes }, uCome: shared.come, uSnow: shared.snow });
+    Object.assign(s.uniforms, { uTime: shared.time, uWas: shared.was, ...back, uCards: { value: p.cards }, uSlopes: { value: p.slopes }, uCut: { value: p.cut }, uCome: shared.come, uSnow: shared.snow });
     vertex(s);
+    // Each bunch shares a beat (leaf.z). A different share of each tree is in flower.
+    s.vertexShader = s.vertexShader.replace('#include <color_vertex>', `#include <color_vertex>
+      if (own.y < 0. && fract(leaf.z * 7.31 + own.z) >= -own.y) vColor.rgb = vec3(${FOLIAGE.join(',')});`);
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec4 vLeaf; varying vec3 vOwn; varying vec2 vCard; uniform sampler2D uCards, uSlopes; float vShade; vec3 bent_;${TONE}`)
+      .replace('#include <common>', `#include <common>\nvarying vec4 vLeaf; varying vec3 vOwn; varying vec2 vCard; uniform sampler2D uCards, uSlopes; float vShade; vec3 bent_;${TONE}${COVER}`)
       .replace('#include <clipping_planes_pars_fragment>', `#include <clipping_planes_pars_fragment>\n${SWAP}${AGAINST}`)
       .replace('#include <color_fragment>', /* glsl */ `
   swap_(vOwn.x, vLeaf.z); ${WAYS}
-  { vec4 c = texture2D(uCards, vCard), s = texture2D(uSlopes, vCard); vec2 step_ = fwidth(vCard) * ${p.size}.; float lod = log2(max(max(step_.x, step_.y), 1.)), green = smoothstep(.04, .16, s.b); vec3 flat_ = normalize(cross(px_, py_));
+  { vec4 c = card_(vCard), s = texture2D(uSlopes, vCard); float green = smoothstep(.04, .16, s.b); vec3 flat_ = normalize(cross(px_, py_));
     // Farther away single leaves melt into each other and would vanish. A card seen from its edge would be a streak.
-    diffuseColor.a = min(1., c.a * (1. + .13 * lod)) * smoothstep(.03, .16, abs(dot(flat_, normalize(vViewPosition))));
+    diffuseColor.a = min(1., c.a) * smoothstep(.03, .16, abs(dot(flat_, normalize(vViewPosition))));
     // On the cards are twigs too. They keep their colour, and no light comes through them.
     diffuseColor.rgb = mix(c.rgb * .8, vColor.rgb * tone_(vLeaf) * c.rgb * ${(1 / MEAN).toFixed(4)}, green) * (.4 + .6 * vLeaf.x);
     diffuseColor.rgb = frosted(diffuseColor.rgb, (normalize(vNormal) * mat3(viewMatrix)).y, vLeaf.x, c.g);
@@ -108,10 +150,10 @@ export function barkSkin(p: Pictures, look: Look): THREE.MeshLambertMaterial {
       .replace('#include <clipping_planes_pars_fragment>', `#include <clipping_planes_pars_fragment>\n${SWAP}`)
       .replace('#include <color_fragment>', /* glsl */ `
   swap_(vOwn.x); ${WAYS}
-  { float k = floor(vLeaf.w * 8. + .5) - 1.; vec3 at = vec3(k == 1. ? vCard * vec2(1., .5) : vCard, k), c = texture(uBark, at).rgb, n = texture(uBark, at + vec3(0., 0., ${BARKS}.)).rgb;
+  { float k = bark_(); vec3 at = vec3(k == 1. ? vCard * vec2(1., .5) : vCard, k), c = texture(uBark, at).rgb, n = texture(uBark, at + vec3(0., 0., ${BARKS}.)).rgb;
     // Moss grows out of the grooves, on what faces up or north.
     vec3 turn = (vec4(normalize(vNormal), 0.) * viewMatrix).xyz;
-    float moss = vOwn.y * smoothstep(.35, .75, vOwn.y * .5 + turn.y * .55 - turn.z * .16 + (texture(uBark, vec3(vCard * .37, ${BARKS - 1}.)).g - .35) * 1.1 - n.b * .18 + .12);
+    float moss = max(0., vOwn.y) * smoothstep(.35, .75, vOwn.y * .5 + turn.y * .55 - turn.z * .16 + (texture(uBark, vec3(vCard * .37, ${BARKS - 1}.)).g - .35) * 1.1 - n.b * .18 + .12);
     vec3 green = texture(uBark, vec3(vCard * 1.6, ${BARKS - 1}.)).rgb, own_ = wood_(c, k) * uWood;
     if (uPeel.a > 0.) own_ = mix(own_, uPeel.rgb * (.7 + .6 * c.g), uPeel.a * smoothstep(.405, .455, textureLod(uBark, vec3(vCard * vec2(1., .9), ${BARKS - 1}.), ${(Math.log2(small() ? 16 : 32) - 0.6).toFixed(1)}).g)); // patches as large as a hand
     c = mix(own_, pow(green, vec3(2.2)) * vec3(.62, .55, .5), moss); // from what a screen shows to light
@@ -127,14 +169,14 @@ export function barkSkin(p: Pictures, look: Look): THREE.MeshLambertMaterial {
 export const HOLES = /* glsl */ `
   float holes_(vec2 p) { return fract(52.9829189 * fract(dot(floor(p), vec2(.06711056, .00583715)))); }`;
 /** The same plants for shadow maps. */
-export function shadeOf(p: Pictures): THREE.MeshDepthMaterial {
+export function shadeOf(p: Page): THREE.MeshDepthMaterial {
   const m = new THREE.MeshDepthMaterial({ side: THREE.DoubleSide });
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, { uTime: shared.time, uWas: shared.was, ...back, uCards: { value: p.cards } });
+    Object.assign(s.uniforms, { uTime: shared.time, uWas: shared.was, ...back, uCards: { value: p.cards }, uCut: { value: p.cut } });
     vertex(s);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec4 vLeaf; varying vec3 vOwn; varying vec2 vCard; uniform sampler2D uCards;${HOLES}`)
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec4 vLeaf; varying vec3 vOwn; varying vec2 vCard; uniform sampler2D uCards;${HOLES}${COVER}`)
       // Light falls through between leaves, so that a crown throws spots of sun.
-      .replace('#include <map_fragment>', 'if (vLeaf.w < .06 && (texture2D(uCards, vCard).a < .45 || holes_(vCard * 512.) > vOwn.x)) discard;');
+      .replace('#include <map_fragment>', 'if (vLeaf.w < .06 && ((uCut > 0. ? card_(vCard).a < .42 : texture2D(uCards, vCard).a < .45) || holes_(vCard * 512.) > vOwn.x)) discard;');
   };
   m.customProgramCacheKey = () => 'flora shade';
   return m;

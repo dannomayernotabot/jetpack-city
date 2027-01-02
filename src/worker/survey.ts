@@ -6,7 +6,7 @@ import { distance, latOf, lonOf, mercX, mercY, originAt, tileSize, TILES } from 
 
 const STEPS = 65536;
 // Vite keeps only the bounds of installed packs. Choose by the requested square, even on a long ride.
-declare const __CITY_DATA__: { slug: string; survey: number[] | null; lanes: number[] | null }[];
+declare const __CITY_DATA__: { slug: string; survey: number[] | null; lanes: number[] | null; partial?: boolean }[];
 const installed = typeof __CITY_DATA__ === 'undefined' ? [] : __CITY_DATA__;
 export function coverage(tx: number, ty: number, layer: 'survey' | 'lanes') {
   // A freeway can continue into the next square beyond the last junction in the list.
@@ -15,7 +15,7 @@ export function coverage(tx: number, ty: number, layer: 'survey' | 'lanes') {
     const box = row[layer];
     if (!box) continue;
     const d = Math.max(box[0] - tx, box[1] - ty, tx - box[2], ty - box[3]);
-    if (d < least) { best = { slug: row.slug, box }; least = d; }
+    if (d < least) { best = { slug: row.slug, box, partial: row.partial }; least = d; }
   }
   return best;
 }

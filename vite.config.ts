@@ -10,7 +10,7 @@ function coverage() {
   return readdirSync('cities').sort().flatMap(slug => {
     const path = join('cities', slug, 'data.json'), dir = join('public', slug);
     if (!existsSync(path)) return [];
-    const { area, lanes, pistes } = JSON.parse(readFileSync(path, 'utf8')), roads = lanes?.area ?? area;
+    const { area, lanes, pistes, partial } = JSON.parse(readFileSync(path, 'utf8')), roads = lanes?.area ?? area;
     // Include the extra squares where a front straddles the edge of the survey.
     const index = join(dir, 's-index.json'), names: string[] = existsSync(index) ? JSON.parse(readFileSync(index, 'utf8')) : [];
     const xs = names.map(s => +s.split('-')[1]), ys = names.map(s => +s.split('-')[2]);
@@ -18,7 +18,7 @@ function coverage() {
     const corner = tileAt(originAt(roads[2], roads[1]), 0, 0);
     const map = lanes && existsSync(join(dir, 'lanes.bin')) ? [...corner, ...tileAt(originAt(roads[0], roads[3]), 0, 0), ...(lanes.corner ?? corner)] : null;
     const snow = pistes && existsSync(join(dir, 'pistes.bin')) ? pistes.area ?? area : undefined;
-    return survey || map || snow ? [{ slug, survey, lanes: map, snow }] : [];
+    return survey || map || snow ? [{ slug, survey, lanes: map, snow, partial }] : [];
   });
 }
 

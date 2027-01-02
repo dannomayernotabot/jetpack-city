@@ -2,15 +2,35 @@ import * as THREE from 'three';
 
 export const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 export type Rect = readonly [u0: number, v0: number, u1: number, v1: number];
-const at = (x: number, y: number, w: number, h: number): Rect => [(x + 2) / 2048, (y + 2) / 2048, (x + w - 2) / 2048, (y + h - 2) / 2048];
+const at = (x: number, y: number, w: number, h: number, width = 2048, height = width): Rect => [(x + 2) / width, (y + 2) / height, (x + w - 2) / width, (y + h - 2) / height];
+const palm = (x: number, y: number, w: number, h: number) => at(x, y, w, h, 1024, 1344);
 /** Where each card lies on the picture that tools/plants/cards.mjs makes. Everything grows from left to right. */
 export const CARD = {
   firA: at(0, 0, 1024, 512), firB: at(0, 512, 1024, 512), firSide: at(0, 1024, 1024, 384), cedar: at(0, 1408, 1024, 320), hemlock: at(0, 1728, 1024, 320),
   bigA: at(1024, 0, 512, 512), bigB: at(1536, 0, 512, 512), lobedA: at(1024, 512, 512, 512), lobedB: at(1536, 512, 512, 512), ovalA: at(1024, 1024, 512, 512), ovalB: at(1536, 1024, 512, 512),
   glossy: at(1024, 1536, 512, 512), frondA: at(1536, 1536, 512, 128), frondB: at(1536, 1664, 512, 128), fern: at(1536, 1792, 512, 256),
+  // On their own page: tools/plants/palms.mjs.
+  feather: palm(0, 0, 1024, 256), stiff: palm(0, 256, 1024, 256), fan: palm(0, 512, 512, 512), dry: palm(512, 512, 512, 512),
+  ficus: [
+    [[0, 0.5], [0.094, 0.275], [0.243, 0.958], [0.575, 0.044], [0.887, 0.765], [0.957, 0.449]],
+    [[0, 0.5], [0.181, 0.105], [0.09, 0.861], [0.66, 0.098], [0.874, 0.826], [0.988, 0.387]],
+    [[0, 0.5], [0.072, 0.245], [0.18, 0.816], [0.67, 0.048], [0.761, 0.903], [0.98, 0.465]],
+  ],
+  mango: [
+    [[0.003, 0.16], [0.003, 0.91], [0.57, 0.02], [0.61, 0.88], [0.94, 0.34], [0.94, 0.63]],
+    [[0.003, 0.18], [0.003, 0.9], [0.37, 0.01], [0.58, 0.97], [0.98, 0.2], [0.98, 0.67]],
+    [[0.003, 0.19], [0.003, 0.83], [0.43, 0.01], [0.48, 0.97], [0.99, 0.21], [0.99, 0.68]],
+  ],
+  // Seven corners around each monkeypod spray, in its own 512 px square.
+  monkeypod: [
+    [[0, 0.5], [0.28, 0.08], [0.18, 0.91], [0.84, 0.20], [0.74, 0.98], [0.97, 0.49], [0.97, 0.60]],
+    [[0, 0.5], [0.31, 0.07], [0.21, 0.86], [0.88, 0.21], [0.52, 0.94], [0.95, 0.47], [0.95, 0.73]],
+    [[0, 0.5], [0.20, 0.03], [0.17, 0.88], [0.89, 0.16], [0.57, 0.95], [0.98, 0.44], [0.98, 0.69]],
+  ],
+  podFar: [[0, 0.5], [0.19, 0.04], [0.17, 0.91], [0.88, 0.12], [0.92, 0.98], [0.99, 0.5]],
 };
-/** The kinds of bark on the other picture. 0 is a leaf. */
-export const BARK = { fir: 1, cedar: 2, rough: 3, smooth: 4 };
+/** The kinds of bark on the other picture. 0 is a leaf. A hanging root uses smooth bark, redder towards its tip. */
+export const BARK = { fir: 1, cedar: 2, rough: 3, smooth: 4, green: 5, root: 6 };
 
 /** A number between 0 and 1 for each call, always the same row for the same seed. */
 export function dice(seed: number) { let s = (seed * 7919 + 13) % 2147483647; return (a = 0, b = 1) => { s = (s * 16807) % 2147483647; return a + ((b - a) * s) / 2147483647; }; }

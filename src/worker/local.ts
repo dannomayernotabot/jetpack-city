@@ -2,9 +2,9 @@
 import { nearby } from './survey';
 import { clamp, type Origin, toLocal } from '../shared/geo';
 import { SPECIES, type Species, speciesOf } from '../shared/species';
-import { RISE, treeHeight } from '../shared/types';
+import { RISE } from '../shared/types';
 import { ASPHALT, type Ground, type Mask, PAINT, type Surf } from './geom';
-import { kindOf, setTree } from './grove';
+import { guessedForms, kindOf, setTree } from './grove';
 import { clearBelow } from './spans';
 import { type Line, type Props, spot, WHITE } from './streets';
 import type { Walks } from './lots';
@@ -148,8 +148,7 @@ export function plantLocal(plans: Measured[], g: Ground, mask: Mask, out: { tree
       if (!inside(u, v)) continue;
       const [px, pz] = at(u, v);
       if (px < 0 || pz < 0 || px >= g.size || pz >= g.size) continue;
-      // In a mixed square -1 keeps the other trees in their usual shapes.
-      if (!forms.length) for (let i = 0; i < out.trees.length; i += 6) forms.push(-1, treeHeight(out.trees[i + 4], out.trees[i + 3]), 0, 0);
+      if (!forms.length) guessedForms(out.trees, forms);
       const k = speciesOf(grove.species[name]), t = { x: px, z: pz, h, r, s: k, trunk: h * SPECIES[k].trunk, known: true, pit: false };
       // These are trunk positions, even where a rough outline of a house covers one.
       setTree(t, kindOf(t, mask), px + x0, g.height(px, pz), pz + z0, out, forms);

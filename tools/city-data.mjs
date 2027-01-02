@@ -61,9 +61,10 @@ function bounds(a) {
 export function sources(slug) {
   const file = `cities/${slug}/data.json`, data = JSON.parse(fs.readFileSync(file, 'utf8'));
   bounds(data.area);
-  const { area, latitude = (area[0] + area[2]) / 2, lanes, streets, book, trees, pistes, heights } = data;
+  const { area, latitude = (area[0] + area[2]) / 2, lanes, streets, book, trees, partial, pistes, heights } = data;
   check(Number.isFinite(latitude) && latitude >= area[0] && latitude <= area[2], 'Check the packing latitude.');
-  check(Object.keys(data).every(k => ['area', 'latitude', 'lanes', 'streets', 'book', 'trees', 'pistes', 'heights'].includes(k)) && (lanes || streets || book || trees || pistes || heights), `Check the layers in ${file}.`);
+  check(Object.keys(data).every(k => ['area', 'latitude', 'lanes', 'streets', 'book', 'trees', 'partial', 'pistes', 'heights'].includes(k)) && (lanes || streets || book || trees || pistes || heights), `Check the layers in ${file}.`);
+  check(partial === undefined || (typeof partial === 'boolean' && trees === 'installed'), 'Only installed tree surveys can be partial.');
   for (const source of [lanes, streets, book, pistes]) if (source) {
     if (source === book && source.directory) {
       check(source.directory === `tools/${slug}/book` && source.licence === 'MIT', 'Use a local book of credited observations.');
@@ -112,7 +113,7 @@ export function sources(slug) {
     const [s, w, n, e] = layer.area;
     check(s >= area[0] && w >= area[1] && n <= area[2] && e <= area[3], 'Keep the squares inside the survey area.');
   }
-  return { area, latitude, lanes, streets, book, trees, pistes, heights };
+  return { area, latitude, lanes, streets, book, trees, partial, pistes, heights };
 }
 
 async function ways({ url, date }, area, query, optional = false) {

@@ -752,6 +752,8 @@ async function main() {
       // A built-in city already has a start and its own list of stops. Ride that list as it stands.
       if (!existsSync(`${folder(id)}/city.ts`)) {
         const start = places.CITIES.find(p => slugOf(p.name) === id);
+        // A data-only folder can serve a town found by search, with no menu start to ride.
+        if (!start && (command === 'lint' || command === 'check')) continue;
         need(start, `No built-in city named ${id}. Add ${folder(id)}/city.ts.`);
         city = { start, stops: places.stopsOf(start) };
         continue;
@@ -772,10 +774,11 @@ async function main() {
     for (const [name, bin, ...args] of [['Types', 'typescript/bin/tsc', '--noEmit'], ['Tests', 'vitest/vitest.mjs', 'run']]) {
       // Go on after a failure. One run should show everything that needs work.
       try { execFileSync(process.execPath, [join('node_modules', bin), ...args], { stdio: 'inherit' }); row(name, 'OK'); }
-      catch { row(name, 'See the first error above', false); if (name === 'Tests') console.error(`If the failing test is not about ${city.start.name}, do not edit it. Finish your city and say so in the pull request. The maintainer will fix it.`); }
+      catch { row(name, 'See the first error above', false); if (name === 'Tests') console.error(`If the failing test is not about ${city?.start.name ?? slug}, do not edit it. Finish your city and say so in the pull request. The maintainer will fix it.`); }
     }
   }
-  await visit(slug, city, tools);
+  if (city) await visit(slug, city, tools);
+  else console.log('Data only, no menu start to ride.');
 }
 
 try { await main(); } catch (e) {

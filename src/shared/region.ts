@@ -17,6 +17,7 @@ export interface Region {
   /** Where most museums and theatres are old and have columns. */ europe: boolean;
   cc: string; left: boolean; mph: boolean; yellow: boolean; /** Slabs and roof tiles rather than poured concrete and shingles. */ old: boolean;
   /** 0 is lush, 1 is desert. */ dry: number;
+  /** Share of lowland trees of the tropics. */ tropic: number;
   /** Share of small houses with a pitched roof. */ gable: number;
   /** 0 where it is too cold for them. */ trees: number;
   /** Depth in metres on undisturbed ground in the winter scene. */ snow: number;
@@ -54,6 +55,10 @@ export interface Region {
 }
 
 const list = (s: string) => s.split(' ');
+/** Around the Mediterranean and in Arabia grows the stout date palm. */
+export const datePalm = (r: Region) => r.europe || (r.dry > 0.6 && r.cc !== 'us');
+/** The worker and the renderer see the same tree, down to the precision of TileData.trees. */
+export const lowland = (r: Region, y: number, turn: number) => r.tropic > 0 && Math.fround(y) < 1500 && (Math.fround(turn) * 53) % 1 < r.tropic;
 const LEFT = list('gb ie jp au nz in pk bd lk np bt th my sg id bn tl hk mo za na bw zw zm mw mz tz ke ug ls sz mu sc cy mt jm bb tt bs ag dm gd kn lc vc gy sr fj pg sb to ws ki nr tv im je gg vi vg ai ky bm tc ms fk sh ck nu tk nf');
 const MED = list('es pt it gr mt cy hr al me si tr il lb fr mc va sm ad');
 const NORTH = list('gb ie nl be de dk se no fi is pl cz sk at ch lu ee lv lt hu ro bg rs ba mk ua by ru');
@@ -118,6 +123,7 @@ export function regionFor(lat: number, lon: number, code = ''): Region {
     yellow: YELLOW.includes(cc),
     old: !american && cc !== 'au' && cc !== 'nz',
     dry: desert ? 0.85 : clamp((36 - a) / 40, 0, 0.3),
+    tropic: 1 - smooth(23.5, 27, a),
     gable: a > 35 || american || ['jp', 'au', 'nz'].includes(cc) ? 0.88 : 0.35,
     trees: lat > 71.5 || lat < -56 ? 0 : 1,
     fall: a > 31 && !desert ? (a > 38 ? 0.26 : 0.14) : 0,

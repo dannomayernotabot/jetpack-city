@@ -96,6 +96,7 @@ export interface TileData {
   /** Where each tree stood on the construction grid, if different from the rider's. */
   groves?: Float32Array;
   /** x, y, z, size, kind of TREE, turn */ trees: Float32Array; /** Where trees were surveyed, four more numbers for each: species (see species.ts), height, radius of the crown and width of the trunk in metres. */ forms?: Float32Array;
+  /** Which guessed trees stand on open lawn, one byte per tree in the wet tropics. */ clearings?: Uint8Array;
   /** x, y, z, turn, pitch, size, kind of PLOT, seed */ yard: Float32Array;
   /** End of the automatically mixed curb spaces, before the car parks. */ kerb?: number;
   /** x, y, z, turn, pitch, seed, lean. Height and angles are filled in near the rider. */ cars: Float32Array;

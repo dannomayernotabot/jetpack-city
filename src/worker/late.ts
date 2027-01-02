@@ -3,11 +3,12 @@ import type { Late } from '../shared/types';
 import type { House } from './buildings';
 import { inWood, undergrowth } from './gardens';
 import { type Ground, type Mask, Surf, WOOD } from './geom';
-import { cutBack, kerryView, plantTrue, shade, treesOf } from './grove';
+import { cutBack, guessedForms, kerryView, plantTrue, shade, treesOf } from './grove';
 import type { Near } from './outside';
 import { again } from './pull';
 import { reliefOf } from './relief';
 import { clearBelow, type Spans } from './spans';
+import { Spread } from './streets';
 import type { Sheet, Survey } from './survey';
 import { clearCliffs } from './terrain';
 import { canopy, woodFloor } from './woods';
@@ -26,10 +27,11 @@ export interface Bare {
 }
 
 /** The same last step whether the survey came with the map or after it. Only the new posts and plants can be culled here. */
-export function grow(sheet: Sheet, { tx, ty, lod, locks, cut, local, aisle, x0, z0, size, seed, region, mask, g, open, fronts, avoid, planted, onRoad, playing, paved, over, lift }: Bare, walk: Surf & { raised?: unknown }) {
-  const known = treesOf(sheet, size), trees: number[] = [], forms: number[] = [], posts: number[] = [], yard: number[] = [];
+export function grow(sheet: Sheet, { tx, ty, lod, locks, cut, local, aisle, x0, z0, size, seed, region, mask, g, open, fronts, avoid, planted, onRoad, playing, paved, over, lift }: Bare, walk: Surf & { raised?: unknown }, guesses?: { trees: number[]; posts: number[] }) {
+  const known = treesOf(sheet, size, !!guesses), trees: number[] = [], forms: number[] = [], posts: number[] = [], yard: number[] = [];
   for (const [ax, az, bx, bz] of fronts ?? []) cutBack(known, ax, az, bx, bz);
-  shade(known, mask, size, lod ? 0.35 : 0.6, lod ? 0 : 2.5);
+  // A partial list holds street and park trees, whose crowns shade mown grass and paths.
+  if (!guesses) shade(known, mask, size, lod ? 0.35 : 0.6, lod ? 0 : 2.5);
   for (const rings of open) mask.fill(rings, WOOD, true);
   clearCliffs(g, mask);
   locks?.mow(mask);
@@ -47,6 +49,15 @@ export function grow(sheet: Sheet, { tx, ty, lod, locks, cut, local, aisle, x0, 
     kerryView(tx, ty, g, x0, z0, trees, forms, posts, yard);
     locks?.clear(x0, z0, trees, forms, posts, yard);
     lift?.(trees, 6); lift?.(yard, 8);
+    if (guesses) {
+      // Use final trunk positions: some have moved clear of a road or a wall.
+      const crowns = new Spread(12), edge = sheet.shapes('edge', size)[0] ?? [], radii = sheet.list('edge.r');
+      for (let i = 0; i < edge.length; i += 2) crowns.add(x0 + edge[i], z0 + edge[i + 1], Math.max(8, radii[i / 2] / 10));
+      for (let i = 0; i < trees.length; i += 6) crowns.add(trees[i], trees[i + 2], Math.max(8, forms[i / 6 * 4 + 2]));
+      clearBelow((x, z) => crowns.free(x, z, 0) ? Infinity : -Infinity, { ...guesses, lamps: [], signals: [], forms: [] }, 0, 0);
+      guessedForms(guesses.trees, forms);
+      for (const v of guesses.trees) trees.push(v);
+    }
   }
   return { woods, trees, forms, posts, yard };
 }

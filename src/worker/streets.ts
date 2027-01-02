@@ -5,7 +5,7 @@ import type { Photo } from './aerial';
 import { LANTERN } from '../../cities/steamboat-springs/lincoln';
 import { hash, clamp, smooth } from '../shared/geo';
 import { blades, standing } from '../shared/street';
-import type { Region } from '../shared/region';
+import { lowland, type Region } from '../shared/region';
 import { RISE, THING, TREE, type Corner, type Named } from '../shared/types';
 import { ARCS, ASPHALT, BLOCK, COURSES, DIRT, DRIVE, GRASS, Ground, HOUSE, LAWN, Mask, PAINT, PLAIN, ROAD, SETTS, SLABS, Surf, TRACK, WATER, WOOD, YARD, PANELS, PEBBLES, STREET } from './geom';
 import { type Approach, belongs, layPavements, Near, type Plan, planStreets, without } from './kerbs';
@@ -1286,14 +1286,15 @@ export function namePosts(out: Props, plan: Plan, g: Ground, mask: Mask, region:
 
 type Paved = ((x: number, z: number) => boolean) | null;
 /** Keeps trunks apart by as much as their crowns need. */
-class Spread {
+export class Spread {
   private cells = new Map<number, number[]>();
+  constructor(private step = 8) {}
   free(x: number, z: number, r: number): boolean {
-    const i = Math.floor(x / 8), j = Math.floor(z / 8);
+    const i = Math.floor(x / this.step), j = Math.floor(z / this.step);
     for (let a = i - 1; a <= i + 1; a++) for (let b = j - 1; b <= j + 1; b++) { const c = this.cells.get(a * 4096 + b); if (c) for (let k = 0; k < c.length; k += 3) if ((c[k] - x) ** 2 + (c[k + 1] - z) ** 2 < (r + c[k + 2]) ** 2) return false; }
     return true;
   }
-  add(x: number, z: number, r: number) { const k = Math.floor(x / 8) * 4096 + Math.floor(z / 8), c = this.cells.get(k); if (c) c.push(x, z, r); else this.cells.set(k, [x, z, r]); }
+  add(x: number, z: number, r: number) { const k = Math.floor(x / this.step) * 4096 + Math.floor(z / this.step), c = this.cells.get(k); if (c) c.push(x, z, r); else this.cells.set(k, [x, z, r]); }
 }
 const ROUND = [0, 1, 2, 3, 4, 5, 6, 7].map((q) => [Math.cos(q * 0.785), Math.sin(q * 0.785)]);
 const about = (mask: Mask, x: number, z: number, r: number, bits: number) => ROUND.some(([a, b]) => mask.at(x + a * r, z + b * r) & bits);
@@ -1319,8 +1320,41 @@ function beachPalms(g: Ground, mask: Mask, region: Region, out: number[], x0: nu
   }
 }
 
+/** Only guessed trees. */
+function plantOne(out: number[], region: Region, x: number, y: number, z: number, size: number, kind: number, turn: number) {
+  if ((kind === TREE.fir || kind === TREE.tall) && lowland(region, y, turn)) kind = TREE.leaf;
+  out.push(x, y, z, size, kind, turn);
+}
+
+type Cover = Pick<Photo, 'wooded' | 'shade'>;
+/** A closed canopy on a hillside is a wood, not a stand of shade trees on a lawn. */
+function parkTree(g: Ground, mask: Mask, region: Region, x: number, z: number, kind: number, size: number, turn: number, closed: boolean) {
+  if (size < 1.4 || (kind !== TREE.leaf && kind !== TREE.fir && kind !== TREE.tall) || !lowland(region, g.height(x, z), turn)) return false;
+  if (mask.at(x, z) & YARD || [5, 9, 13].some((r) => about(mask, x, z, r, HOUSE | ROAD))) return false;
+  return !closed || Math.hypot(g.height(x + 9, z) - g.height(x - 9, z), g.height(x, z + 9) - g.height(x, z - 9)) < 2.7;
+}
+
+/** Give the widest crowns first choice. The turn is itself a hash of the planting site. */
+function space(out: number[], first: number, large: number[]) {
+  if (!large.length) return;
+  const crowns = new Spread(13), keep = new Map<number, boolean>();
+  large.sort((a, b) => out[b + 3] - out[a + 3] || out[a + 5] - out[b + 5]);
+  for (const i of large) {
+    const free = crowns.free(out[i], out[i + 2], 6.5);
+    if (free) crowns.add(out[i], out[i + 2], 6.5);
+    keep.set(i, free);
+  }
+  let next = first;
+  for (let i = first; i < out.length; i += 6) {
+    if (!(keep.get(i) ?? crowns.free(out[i], out[i + 2], 0.5))) continue;
+    if (next !== i) out.copyWithin(next, i, i + 6);
+    next += 6;
+  }
+  out.length = next;
+}
+
 /** Trees where the photo shows them. All of those that can be seen from a street, and as many of the others as can be drawn. */
-function plantSeen(g: Ground, mask: Mask, region: Region, out: number[], x0: number, z0: number, seed: number, photo: Photo, paved: Paved, soil: Surf | null, fence: Spread) {
+function plantSeen(g: Ground, mask: Mask, region: Region, out: number[], x0: number, z0: number, seed: number, photo: Cover, paved: Paved, soil: Surf | null, fence: Spread, large: number[] | null) {
   const step = 5.6, most = 9000, n = Math.floor(g.size / step), close: number[] = [], rest: number[] = [], fir = region.conifer > 0.3, spread = new Spread();
   const road = (x: number, z: number) => [9, 20, 34].some((r) => about(mask, x, z, r, ROAD));
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
@@ -1337,30 +1371,41 @@ function plantSeen(g: Ground, mask: Mask, region: Region, out: number[], x0: num
       // On a wide paved square or in a car park it has a pit of its own.
       if (to) [x, z] = to; else if (clear(x, z) && !about(mask, x, z, 7, HOUSE | ROAD) && ROUND.every(([a, b]) => paved?.(x + a * 4, z + b * 4))) pit = true; else continue;
     }
-    if (!spread.free(x, z, 0.5)) continue; // not even the smallest one fits
+    if (!large && !spread.free(x, z, 0.5)) continue; // not even the smallest one fits
     const r = (q: number) => hash(seed + q, Math.round(x * 10), Math.round(z * 10)), deep = photo.wooded(x, z, 9), dark = photo.shade(x, z), chance = town > 11 && deep < 0.8 ? 0 : fir ? (dark < 52 ? 0.8 : dark < 70 ? 0.55 : 0.2) : region.conifer * (dark < 45 ? 1.6 : 0.6);
     // Where the crowns close there stand grown trees, and few in the open.
     let kind = r(3) < region.palm * (deep > 0.6 ? 0.08 : 0.3) && region.palm > 0.15 ? palmOf(region, false, r(7)) : !pit && r(4) < chance ? TREE.fir : TREE.leaf, size = kind === TREE.fir ? (fir ? 1.35 : 0.9) + deep * (fir ? 0.8 : 0.4) + r(5) * 0.6 : kind ? palmSize(region, kind, r(5)) : 0.85 + deep * 0.75 + r(5) * 0.6;
     if (kind === TREE.fir) [kind, size] = firFor(mask, region, x, z, size, deep > 0.8 && town < 6, r(8));
     const own = kind === TREE.leaf ? size * 1.35 : kind === TREE.fir || kind === TREE.tall ? size * 1.02 : 1.6;
-    if (!spread.free(x, z, own)) continue;
-    spread.add(x, z, own);
+    // On lawns a later, larger tree can win. Elsewhere keep the original planting order.
+    const broad = large && !pit && parkTree(g, mask, region, x, z, kind, size, r(6) * 6.28, deep > 0.8 || !!(mask.at(x, z) & WOOD));
+    if (!broad) {
+      if (!spread.free(x, z, own)) continue;
+      spread.add(x, z, own);
+    }
     if (pit && soil) g.drape(soil, ROUND.flatMap(([a, b]) => [x + a * 1.15, z + b * 1.15]), 0x5b4937, DIRT, 0.021);
-    (road(x, z) ? close : rest).push(x, z, size, kind);
+    (road(x, z) ? close : rest).push(x, z, size, kind, broad ? 1 : 0);
   }
-  const room = Math.max(0, most - close.length / 4), keep = Math.min(1, room / Math.max(1, rest.length / 4)), thin = Math.min(1, most / Math.max(1, close.length / 4));
-  for (const [list, share] of [[close, thin], [rest, keep]] as const) for (let k = 0; k < list.length; k += 4) {
+  const room = Math.max(0, most - close.length / 5), keep = Math.min(1, room / Math.max(1, rest.length / 5)), thin = Math.min(1, most / Math.max(1, close.length / 5));
+  for (const [list, share] of [[close, thin], [rest, keep]] as const) for (let k = 0; k < list.length; k += 5) {
     const x = list[k], z = list[k + 1], r = (q: number) => hash(seed + q, Math.round(x * 10), Math.round(z * 10));
-    if (r(2) <= share) out.push(x + x0, g.height(x, z), z + z0, list[k + 2], list[k + 3], r(6) * 6.28);
+    if (r(2) > share) continue;
+    if (list[k + 4]) large?.push(out.length);
+    plantOne(out, region, x + x0, g.height(x, z), z + z0, list[k + 2], list[k + 3], r(6) * 6.28);
   }
 }
 /** Trees everywhere but in the rows along the streets. paved: where nothing grows without a pit; soil: takes the pits. */
-export function plant(g: Ground, mask: Mask, region: Region, out: number[], x0: number, z0: number, seed: number, photo: Photo | null = null, paved: Paved = null, soil: Surf | null = null, fences: number[] = []) {
+export function plant(g: Ground, mask: Mask, region: Region, out: number[], x0: number, z0: number, seed: number, photo: Cover | null = null, paved: Paved = null, soil: Surf | null = null, fences: number[] = []) {
   // A panel is at most 2.4 m long. Five points keep the trunk half a metre away.
   const fence = new Spread();
   for (let i = 0; i < fences.length; i += 4) for (let t = 0; t <= 1; t += 0.25) fence.add(fences[i] * (1 - t) + fences[i + 2] * t, fences[i + 1] * (1 - t) + fences[i + 3] * t, 0);
+  const first = out.length, large: number[] | null = region.tropic && region.dry <= 0.6 ? [] : null;
   beachPalms(g, mask, region, out, x0, z0, seed, paved, fence);
-  if (photo) { plantSeen(g, mask, region, out, x0, z0, seed, photo, paved, soil, fence); return; }
+  if (photo) plantSeen(g, mask, region, out, x0, z0, seed, photo, paved, soil, fence, large);
+  else plantLand(g, mask, region, out, x0, z0, seed, fence, large);
+  if (large) space(out, first, large);
+}
+function plantLand(g: Ground, mask: Mask, region: Region, out: number[], x0: number, z0: number, seed: number, fence: Spread, large: number[] | null) {
   const step = 7.5, most = 9000, n = Math.ceil(g.size / step);
   const chance = (m: number) => (!(m & (WOOD | LAWN | YARD)) || m & (ROAD | HOUSE | WATER) ? 0 : (m & WOOD ? 0.75 : m & YARD ? 0.13 * (1 - region.dry) : 0.085) * region.trees);
   // A tile full of forest has room for more trees than can be drawn. Then they stand thinner, but everywhere.
@@ -1374,6 +1419,8 @@ export function plant(g: Ground, mask: Mask, region: Region, out: number[], x0: 
     const r = hash(seed + 3, i, j), q = hash(seed + 6, i, j), wood = (m & WOOD) !== 0;
     let size = ((wood ? 0.95 : 0.7) + hash(seed + 4, i, j) * 0.65) * (wood ? wide : 1), kind = r < region.palm * (wood ? 0.1 : 0.45) ? palmOf(region, about(mask, x, z, 60, WATER), q) : r > 1 - (southern(region) ? 0.25 : region.conifer) ? TREE.fir : TREE.leaf;
     if (kind === TREE.fir) [kind, size] = firFor(mask, region, x, z, size * 1.15, wood && !about(mask, x, z, 12, ROAD), q); else if (kind) size = palmSize(region, kind, q);
-    out.push(x + x0, g.height(x, z), z + z0, size, kind, hash(seed + 5, i, j) * 6.28);
+    const turn = hash(seed + 5, i, j) * 6.28;
+    if (large && !wood && parkTree(g, mask, region, x, z, kind, size, turn, false)) large.push(out.length);
+    plantOne(out, region, x + x0, g.height(x, z), z + z0, size, kind, turn);
   }
 }

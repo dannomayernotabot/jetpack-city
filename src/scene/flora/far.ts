@@ -1,14 +1,15 @@
 import * as THREE from 'three';
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
+import { PALMS, TREE } from '../../shared/types';
 import { SHEET } from '../film/kit';
 import { back, moving } from '../film/marks';
 import { LIT } from '../light';
 import { world as shared } from '../materials';
 import { small } from '../pack';
-import { LOOKS, NAMES } from './grow';
-import { AGAINST, HOLES, type Pictures, SWAP, TONE, WOOD } from './skin';
+import { LOOKS, NAMES, pageOf } from './grow';
+import { AGAINST, COVER, HOLES, type Pictures, SWAP, TONE, WOOD } from './skin';
 
-/** Far away a plant is a picture of itself on a card that turns towards you. It is taken here from the full plant: from so many sides, from the ground and from above, with colour and the way each point faces, so that the light on it is the same as on the plant. */
+/** Far away a plant is a picture of itself on a card that turns towards you. It is taken here from so many sides, from the ground and from above, with colour and the way each point faces, so that the light on it is the same as on the plant. */
 const SIDES = 6, RISES = [6, 48], CELL = small() ? 64 : 128, ACROSS = 12;
 const ROWS = Math.ceil((NAMES.length * SIDES * RISES.length) / ACROSS), W = ACROSS * CELL, H = ROWS * CELL;
 const rad = Math.PI / 180;
@@ -18,6 +19,7 @@ const GREY = 0.15;
 const [LO, HI, FROM, TO, LEAN] = [0.3, 0.44, -1, -0.5, 1.1].map((n) => n.toFixed(3));
 /** Half of the width and height that a picture shows, seen from each height. */
 const half = (k: number) => { const l = LOOKS[NAMES[k]], w = l.wide * 1.12; return [w, ...RISES.map((e) => (l.high / 2) * 1.03 * Math.cos(e * rad) + w * Math.sin(e * rad))]; };
+const scale = 0.5 * (1 - 16 / (CELL * 2)), coco = NAMES.indexOf('coconut'), { h, lean } = PALMS[TREE.coco];
 
 /** Turns a card towards a point. own.y: which plant it is. TO: from its middle to there. */
 const HEAD = /* glsl */ `attribute vec4 own; varying vec3 vOwn; varying vec2 vShot; flat varying vec4 vCells; flat varying vec3 vMix; flat varying vec2 vYaw; uniform vec4 uForm[${NAMES.length}]; uniform float uEnd[${NAMES.length}]; uniform float uTime, uWas;
@@ -38,7 +40,12 @@ const POSE = /* glsl */ `
   // From below or above the card leans no farther than its picture, and a taller plant makes a taller card.
   vec3 at_ = mid + right * q.x * form.y * wide + above * q.y * tall * (up > .5 ? mix(high, wide, .5) : high);
   vec3 moved_ = vec3((q.y + 1.) * (q.y + 1.) * form.x * high * .0022, 0., 0.); at_ += moved_ * sin(uTime * .83 + own.z * 6.283); moved_ *= sin(uTime * .83 + own.z * 6.283) - sin(uWas * .83 + own.z * 6.283);
-  vec3 transformed = at_; vShot = q * ${(0.5 * (1 - 16 / (CELL * 2))).toFixed(6)} + .5; vOwn = own.x < 0. ? own.xyz : vec3(min(own.x, 1. - smoothstep(.8, 1., length(to) / uEnd[kind])), own.yz); if (vOwn.x > .999) vOwn.x = 2.; vCells = vec4(first + one + step(.5, up) * ${SIDES}., first + mod(one + 1., ${SIDES}.) + step(.5, up) * ${SIDES}., own.x, 0.); vMix = vec3(side - one, form.y * wide, 0.); vYaw = yaw;
+  vec3 transformed = at_; vShot = q * ${scale} + .5; vOwn = own.x < 0. ? own.xyz : vec3(min(own.x, 1. - smoothstep(.8, 1., length(to) / uEnd[kind])), own.yz); if (vOwn.x > .999) vOwn.x = 2.; vCells = vec4(first + one + step(.5, up) * ${SIDES}., first + mod(one + 1., ${SIDES}.) + step(.5, up) * ${SIDES}., own.x, 0.); vMix = vec3(side - one, form.y * wide, 0.); vYaw = yaw;
+  // Register the two pictures on the leaning trunk. Seen end on they would show two trunks, one on each side.
+  if (own.y == ${coco}.) {
+    vec2 offset = (cos(vec2(one, one + 1.) * (6.2831853 / ${SIDES}.)) - d.y / far_) * ${scale * lean} / form.y;
+    vCells.w = offset.x; vMix.z = offset.y;
+  }
   #ifdef STAND
     // Negative kinds are the winter profiles, already scaled in metres.
     if (own.y < 0.) {
@@ -57,17 +64,17 @@ export class Far {
   private form = { uForm: { value: NAMES.map((n, k) => new THREE.Vector4(LOOKS[n].high / 2, ...half(k))) }, uEnd: { value: NAMES.map((n) => LOOKS[n].end ?? 1e6) } };
   private shot: THREE.ShaderMaterial; private copy: FullScreenQuad;
 
-  constructor(p: Pictures) {
+  constructor(private p: Pictures) {
     this.shot = new THREE.ShaderMaterial({
-      side: THREE.DoubleSide, glslVersion: THREE.GLSL3, uniforms: { uCards: { value: p.cards }, uSlopes: { value: p.slopes }, uBark: { value: p.bark }, uWood: { value: new THREE.Color() }, uPeel: { value: new THREE.Vector4() } },
+      side: THREE.DoubleSide, glslVersion: THREE.GLSL3, uniforms: { uCards: { value: p.leaves.cards }, uSlopes: { value: p.leaves.slopes }, uCut: { value: 0 }, uBark: { value: p.bark }, uWood: { value: new THREE.Color() }, uPeel: { value: new THREE.Vector4() } },
       vertexShader: 'in vec4 leaf; out vec2 vCard; out vec4 vLeaf; out vec3 vTurn; void main() { vCard = uv; vLeaf = leaf; vTurn = normal; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
       fragmentShader: /* glsl */ `
-        uniform sampler2D uCards, uSlopes; uniform mediump sampler2DArray uBark; uniform vec3 uWood; uniform vec4 uPeel; in vec2 vCard; in vec4 vLeaf; in vec3 vTurn; layout(location = 0) out vec4 oColour; layout(location = 1) out vec4 oTurn;${TONE}${WOOD}
+        uniform sampler2D uCards, uSlopes; uniform mediump sampler2DArray uBark; uniform vec3 uWood; uniform vec4 uPeel; in vec2 vCard; in vec4 vLeaf; in vec3 vTurn; layout(location = 0) out vec4 oColour; layout(location = 1) out vec4 oTurn;${TONE}${WOOD}${COVER}
         void main() {
           vec3 c; float light = .5 + .5 * vLeaf.x;
-          if (vLeaf.w < .06) { vec4 q = texture(uCards, vCard); vec2 s = fwidth(vCard) * ${p.size}.; if (q.a * (1. + .13 * log2(max(max(s.x, s.y), 1.))) < .42) discard; float leafy = smoothstep(.04, .16, texture(uSlopes, vCard).b); c = mix(q.rgb * uWood, q.rgb / .3 * tone_(vLeaf), leafy); }
+          if (vLeaf.w < .06) { vec4 q = card_(vCard); if (q.a < .42) discard; float leafy = smoothstep(.04, .16, texture(uSlopes, vCard).b); c = mix(q.rgb * uWood, q.rgb / .3 * tone_(vLeaf), leafy); }
           // Wood is kept as a share of the light grey that the trunk gets on the card.
-          else { float k = floor(vLeaf.w * 8. + .5) - 1.; light = .25 * vLeaf.x; c = (.45 + .55 * vLeaf.x) *  mix(wood_(texture(uBark, vec3(vCard, k)).rgb, k) * uWood, uPeel.rgb, uPeel.a * .5) * (.45 + .55 * texture(uBark, vec3(vCard, k + 5.)).b) / ${GREY}; }
+          else { float k = bark_(); light = .25 * vLeaf.x; c = (.45 + .55 * vLeaf.x) *  mix(wood_(texture(uBark, vec3(vCard, k)).rgb, k) * uWood, uPeel.rgb, uPeel.a * .5) * (.45 + .55 * texture(uBark, vec3(vCard, k + 5.)).b) / ${GREY}; }
           oColour = vec4(sqrt(clamp(c * .4, 0., 1.)), 1.); oTurn = vec4(normalize(vTurn) * .5 + .5, light);
         }`,
     });
@@ -91,9 +98,12 @@ export class Far {
     return Promise.all([shot, copy]);
   }
 
-  /** Takes the pictures of one plant. g: its fullest shape. */
+  /** Takes the pictures of one plant. */
   take(r: THREE.WebGLRenderer, k: number, g: THREE.BufferGeometry) {
     const look = LOOKS[NAMES[k]], [w, ...h] = half(k), mesh = new THREE.Mesh(g, this.shot), scene = new THREE.Scene(), cam = new THREE.OrthographicCamera(), was = { to: r.getRenderTarget(), auto: r.autoClear, colour: r.getClearColor(new THREE.Color()), alpha: r.getClearAlpha(), shadow: r.shadowMap.autoUpdate };
+    const page = this.p[pageOf(NAMES[k])];
+    this.shot.uniforms.uCut.value = page.cut;
+    this.shot.uniforms.uCards.value = page.cards; this.shot.uniforms.uSlopes.value = page.slopes;
     (this.shot.uniforms.uWood.value as THREE.Color).set(look.wood ?? 0xffffff); this.shot.uniforms.uPeel.value.set(...(look.peel ?? [0, 0, 0, 0]));
     mesh.frustumCulled = false; scene.add(mesh);
     r.shadowMap.autoUpdate = false; r.autoClear = false; r.setClearColor(0, 0);
@@ -144,7 +154,14 @@ export class Far {
         .replace('#include <begin_vertex>', POSE.replace('TO', 'cameraPosition - mid'))
         .replace('#include <project_vertex>', 'vec4 mvPosition = viewMatrix * vec4(transformed, 1.); gl_Position = projectionMatrix * mvPosition;');
       s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vOwn; varying vec2 vShot; flat varying vec4 vCells; flat varying vec3 vMix; flat varying vec2 vYaw; uniform sampler2D uShots, uTurns; float vShade; vec3 turn_; vec4 own_;
-  vec2 cell_(float n) { return (vec2(mod(n, ${ACROSS}.), floor(n / ${ACROSS}.)) + vec2(vShot.x, vShot.y)) / vec2(${ACROSS}., ${ROWS}.); }`)
+  vec2 cell_(float n) {
+    vec2 p = vShot;
+    if (vOwn.y == ${coco}.) {
+      float t = clamp(${LOOKS.coconut.high / (2 * h)} + (p.y - .5) * ${half(coco)[1] / (scale * h * Math.cos(RISES[0] * rad))}, 0., 1.);
+      p.x = clamp(p.x + (n == vCells.x ? vCells.w : vMix.z) * pow(t, 1.7), 0., 1.);
+    }
+    return (vec2(mod(n, ${ACROSS}.), floor(n / ${ACROSS}.)) + p) / vec2(${ACROSS}., ${ROWS}.);
+  }`)
         .replace('#include <clipping_planes_pars_fragment>', `#include <clipping_planes_pars_fragment>\n${SWAP}${AGAINST}`);
       // Distant mountainside. Sample the broad shadow of the terrain once
       // instead of resolving the light between needles and bare twigs.
@@ -188,6 +205,9 @@ export class Far {
     vec2 size_ = vec2(textureSize(uShots, 0)); float lod = log2(max(max(length(gx * size_), length(gy * size_)), 1.)); c.rgb /= c.a; t /= c.a;
     vShade = clamp(t.a * 2. - 1., 0., 1.); vec3 n = t.xyz * 2. - 1.; turn_ = vec3(n.x * vYaw.x - n.z * vYaw.y, n.y, n.x * vYaw.y + n.z * vYaw.x);
     float wood = 1. - smoothstep(.25, .5, t.a);
+    // A slim stem still holds up the crown when it is less than a pixel across.
+    if (vOwn.y >= ${coco}. && vOwn.y <= ${NAMES.indexOf('date')}.) c.a *= 1. + wood * smoothstep(.5, 2.5, lod);
+    if (vOwn.y == ${NAMES.indexOf('banyan')}.) c.a *= 1. + wood * .65;
     diffuseColor = vec4(c.rgb * c.rgb * 2.5 * mix(vColor.rgb * mix(.22, 1.12, smoothstep(.2, .95, vShade)), vec3(${GREY}), wood), min(1., c.a * (1. + .22 * lod)));
     diffuseColor.rgb = frosted(diffuseColor.rgb, turn_.y, vShade, c.g * c.g * .75);
     // The half of a crown that is turned away from the sun lies in the shade of the other. How far out a leaf is and on which side tells how deep.

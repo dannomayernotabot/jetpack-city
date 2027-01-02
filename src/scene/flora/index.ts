@@ -2,27 +2,28 @@ import * as THREE from 'three';
 import { plan } from '../../machine';
 import type { Region } from '../../shared/region';
 import { FORM } from '../../shared/species';
-import { PLOT, TREE } from '../../shared/types';
+import { PALMS, PLOT, TREE } from '../../shared/types';
 import { LIT, lit } from '../light';
 import { place } from '../many';
 import { world as shared } from '../materials';
 import { once, small } from '../pack';
 import { Far } from './far';
-import { EVEN, type Level, type LookName, LOOKS, NAMES } from './grow';
+import { EVEN, type Level, type LookName, LOOKS, NAMES, pageOf } from './grow';
 import { type Dress, dress } from './kinds';
-import { barkSkin, leafSkin, pictures, shadeOf } from './skin';
+import { barkSkin, FOLIAGE, leafSkin, pictures, shadeOf } from './skin';
 
 // Plants made of scanned leaves, needles and bark. They come after the first ride has begun and take the place of the simple trees in trees.ts.
 // Each has four versions: every leaf, half of them, a few large cards, and a picture of itself.
 
-interface Stock { p: Awaited<ReturnType<typeof pictures>>; shapes: THREE.BufferGeometry[][]; far: Far; taken: number; /** For each of LOOKS: leaves, bark. */ skins: THREE.Material[][]; shade: THREE.Material; warm?: Promise<unknown>; ready: boolean }
+interface Stock { shapes: THREE.BufferGeometry[][]; far: Far; taken: number; /** For each of LOOKS: leaves, bark. */ skins: THREE.Material[][]; shade: THREE.Material[]; warm?: Promise<unknown>; ready: boolean }
 const breath = () => new Promise<void>((ok) => setTimeout(ok, 8));
 /** All that is the same in every city. Grown a little at a time, so that no picture has to wait for it. */
 const stock = once<Stock>(async () => {
   const p = await pictures(), shapes: THREE.BufferGeometry[][] = [];
   for (const n of NAMES) { const l: THREE.BufferGeometry[] = []; for (const level of [0, 1, 2] as Level[]) { l.push(LOOKS[n].grow(level).done()); await breath(); } shapes.push(l); }
-  const leaves = leafSkin(p);
-  return { p, shapes, far: new Far(p), taken: -1, skins: NAMES.map((n) => [leaves, barkSkin(p, LOOKS[n])]), shade: shadeOf(p), ready: false };
+  const skin = (page: typeof p.leaves) => ({ leaves: leafSkin(page), shade: shadeOf(page) });
+  const pages = { leaves: skin(p.leaves), palms: skin(p.palms), monkeypod: skin(p.monkeypod), ficus: skin(p.ficus), mango: skin(p.mango) };
+  return { shapes, far: new Far(p), taken: -1, skins: NAMES.map((n) => [pages[pageOf(n)].leaves, barkSkin(p, LOOKS[n])]), shade: NAMES.map((n) => pages[pageOf(n)].shade), ready: false };
 }, plan.trees);
 
 /** The same shape for many plants. Only what is new goes to the graphics card. */
@@ -48,6 +49,8 @@ class Herd {
     const same = SAME[d[i + 6]], even = same.bright[version], o = this.n * 3, q = this.n++ * 4, c = this.mesh.instanceColor!.array as Float32Array, w = this.own.array as Float32Array;
     place(this.mesh.instanceMatrix.array as Float32Array, this.n - 1, d[i], d[i + 1], d[i + 2], d[i + 3], 0, d[i + 5], 0, d[i + 4] / d[i + 5]);
     c[o] = d[i + 7] * even; c[o + 1] = d[i + 8] * even; c[o + 2] = d[i + 9] * even; w[q] = swap; w[q + 1] = second; w[q + 2] = d[i + 11] * 0.99 + Math.round((1 - same.thin[version]) * 32); w[q + 3] = version === 3 ? end : d[i + 17];
+    // The distant picture has no separate boughs. Give it their average colour.
+    if (version === 3 && d[i + 10] < 0) for (let j = 0; j < 3; j++) c[o + j] += (FOLIAGE[j] * even - c[o + j]) * (1 + d[i + 10]);
   }
   done() {
     this.mesh.visible = this.n > 0;
@@ -57,14 +60,95 @@ class Herd {
   close() { this.mesh.geometry.dispose(); this.mesh.dispose(); }
 }
 
-/** Numbers of a dressed plant: x, y, z, turn, how much higher and wider than its model, which look, red, green, blue, moss, a number of its own, and its size in metres. Then what frame() remembers:
+/** Numbers of a dressed plant: x, y, z, turn, how much higher and wider than its model, which look, red, green, blue, moss (negative: share in flower), a number of its own, and its size in metres. Then what frame() remembers:
  * the version you see, the one that takes its place, how far that has come (0 none), and in which picture it was last seen. Last how much thicker its trunk is than that of the model. */
 const N = 18;
+const mango = NAMES.indexOf('mango'), ficus = NAMES.indexOf('ficus'), rain = NAMES.indexOf('monkeypod'), banyan = NAMES.indexOf('banyan'), slip = NAMES.indexOf('slip');
+/** Names that say little about the tree. */
+const VAGUE = new Set(['palm', 'broadleaf', 'conifer']);
+const replaced = new WeakMap<Float32Array, Map<number, Float32Array>>();
+/** Which plants of a block really stand there and are of a known species. They make no room for the ones the game thought up. */
+const surveyed = new WeakMap<Float32Array, Set<number>>();
+
+/** Two broad crowns whose trunks are nearer than this share of their radii together have no room for each other. The one nearer its full width stays, whatever its kind, and the other is a young tree below it. */
+export const ROOM = 0.62;
+/** Index the whole stand before checking crowns and palms, including those in the next block or tile.
+ * A small tree underneath keeps the trunk the rider can bump into. */
+export function understorey(blocks: Float32Array[], trunks?: Map<string, number>) {
+  let cell = 16;
+  const crowns = new Map<number, number[]>(), key = (x: number, z: number) => Math.floor(x / cell) * 65536 + Math.floor(z / cell);
+  trunks?.clear();
+  // A nearer trunk may have arrived on a neighbouring tile since the last sort.
+  for (const d of blocks) {
+    const saved = replaced.get(d);
+    if (!saved) continue;
+    for (const [i, was] of saved) { d.set(was.subarray(0, 9), i + 4); d[i + 17] = was[9]; d[i + 15] = d[i + 16] = 0; }
+    saved.clear();
+  }
+  const young = (d: Float32Array, i: number) => {
+    let saved = replaced.get(d);
+    if (!saved) replaced.set(d, saved = new Map());
+    saved.set(i, Float32Array.of(...d.subarray(i + 4, i + 13), d[i + 17]));
+    d[i + 6] = slip; d[i + 4] = d[i + 5] = 0.5 + 0.22 * d[i + 11]; d[i + 12] = d[i + 4] * LOOKS.slip.high; d[i + 17] = 0;
+    d[i + 15] = d[i + 16] = 0;
+  };
+  const broad: [d: Float32Array, i: number, r: number, real: boolean][] = [];
+  for (const d of blocks) for (let i = 0; i < d.length; i += N) {
+    const k = d[i + 6];
+    if (k === rain || k === mango || k === ficus || k === banyan) {
+      const r = d[i + 5] * LOOKS[NAMES[k]].wide;
+      cell = Math.max(cell, Math.ceil(2 * ROOM * r));
+      broad.push([d, i, r, !!surveyed.get(d)?.has(i)]);
+    }
+  }
+  // Then by place, so that the same trees stay whichever tile arrives first.
+  broad.sort(([a, i, , real], [b, j, , too]) => +too - +real || b[j + 5] - a[i + 5] || a[i] - b[j] || a[i + 2] - b[j + 2]);
+  const crowded = (x: number, z: number, r: number) => {
+    for (let a = -cell; a <= cell; a += cell) for (let b = -cell; b <= cell; b += cell) {
+      const c = crowns.get(key(x + a, z + b));
+      if (c) for (let i = 0; i < c.length; i += 3) if ((c[i] - x) ** 2 + (c[i + 1] - z) ** 2 < (ROOM * (r + c[i + 2])) ** 2) return true;
+    }
+    return false;
+  };
+  for (const [d, i, r, real] of broad) {
+    const x = d[i], z = d[i + 2], id = key(x, z), list = crowns.get(id);
+    if (!real && crowded(x, z, r)) { young(d, i); continue; }
+    if (list) list.push(x, z, r); else crowns.set(id, [x, z, r]);
+    if (d[i + 6] === banyan) trunks?.set(`${x},${z}`, d[i + 5] * LOOKS.banyan.girth!);
+  }
+  if (!crowns.size) return;
+  const inside = (x: number, z: number, trunk: boolean) => {
+    let shade = false;
+    for (let a = -cell; a <= cell; a += cell) for (let b = -cell; b <= cell; b += cell) {
+      const c = crowns.get(key(x + a, z + b));
+      if (c) for (let i = 0; i < c.length; i += 3) {
+        const d = (c[i] - x) ** 2 + (c[i + 1] - z) ** 2;
+        if (trunk && d < 16) return -1;
+        if (d < (0.75 * c[i + 2]) ** 2) shade = true;
+      }
+    }
+    return shade ? 1 : 0;
+  };
+  for (const d of blocks) for (let i = 0; i < d.length; i += N) {
+    const name = NAMES[d[i + 6]];
+    if (!LOOKS[name].palm || d[i + 1] + 0.06 >= 1500 || surveyed.get(d)?.has(i)) continue;
+    const x = d[i], z = d[i + 2], lean = PALMS[TREE.coco].lean * d[i + 5];
+    const shade = inside(x, z, true);
+    if (shade < 0 || (!shade && (name !== 'coconut' || !inside(x + lean * Math.cos(d[i + 3]), z + lean * Math.sin(d[i + 3]), false)))) continue;
+    young(d, i);
+  }
+}
 /** From so many times its size on a plant is drawn with fewer leaves, with a few large cards, as a picture; but never closer or farther than so many metres. */
 export const STEPS = [[7, 2.1, 28], [15, 4.4, 85], [30, 7, 200]] as const;
+export function step(k: number, d: Float32Array, i: number, detail: number) {
+  const look = LOOKS[NAMES[d[i + 6]]];
+  if (look.steps) return look.steps[k] * 2 * look.wide * d[i + 5] * detail;
+  const [near, scale, far] = STEPS[k];
+  return Math.min(far, Math.max(near, scale * d[i + 12])) * detail;
+}
 const WALK = 12, AFAR = 420;
 /** For each look: how bright the leaves of each version are, how much sun comes through them, and how much of its shadow is there. */
-export const SAME = NAMES.map((n) => { const e = EVEN[n] ?? []; return { bright: [1, e[0] ?? 1, e[1] ?? 1, e[2] ?? 1], thin: [1, e[3] ?? 1, e[4] ?? 1, e[5] ?? 1], shadow: [1, e[6] ?? 1, 0, e[7] ?? 1] }; });
+export const SAME = NAMES.map((n) => { const e = EVEN[n] ?? []; return { bright: [1, e[0] ?? 1, e[1] ?? 1, e[2] ?? 1], thin: [1, e[3] ?? 1, e[4] ?? 1, e[5] ?? 1], shadow: [e[8] ?? 1, e[6] ?? 1, 0, e[7] ?? 1] }; });
 
 export class Flora {
   /** Leafless trees in winter. */ twigs?: import('../twigs').Twigs;
@@ -73,17 +157,19 @@ export class Flora {
   /** The simple trees are no longer needed. */ there = false;
   private s?: Stock; private stop: () => void; private cards!: Herd; private near!: Herd; /** Cards that throw the shadows of trees far off. */ private dark!: Herd; private levels: Herd[][] = []; private casters: Herd[][] = [];
   private coats = new WeakMap<Float32Array, Float32Array>();
+  /** Where in its coat each tree of a list is, or -1. */ private rows = new WeakMap<Float32Array, Int32Array>();
+  private edges = new WeakMap<Float32Array, number>();
   /** Plants that may change their version before the next update: the list each is in, and its place there. */ private lists: Float32Array[] = []; private spots: number[] = []; private some = 0;
   /** Less in thick woods, so that the number of leaves stays about the same. */ private detail = small() ? 0.6 : 1;
   /** How many pictures there have been. */ private now = 1;
   private frustum = new THREE.Frustum(); private m4 = new THREE.Matrix4(); private ball = new THREE.Sphere();
 
   /** again: the trees have to be sorted anew. */
-  constructor(private region: Region, private again: () => void) {
+  constructor(private region: Region, private again: () => void, private room: (x: number, z: number) => number, private trunks?: Map<string, number>) {
     this.stop = stock((s) => {
       this.s = s;
       this.levels = s.shapes.map((l, k) => l.map((g, j) => new Herd(g, s.skins[k], [70, 420, 1500][j])));
-      this.casters = s.shapes.map((l, k) => [1, 2].map((j) => new Herd(l[j], s.skins[k], j === 1 ? 160 : 400, s.shade)));
+      this.casters = s.shapes.map((l, k) => [1, 2].map((j) => new Herd(l[j], s.skins[k], j === 1 ? 160 : 400, s.shade[k])));
       const card = new THREE.PlaneGeometry(2, 2);
       this.cards = new Herd(card, region.alpine ? s.far.stand : s.far.material, small() ? 9000 : 22000); this.near = new Herd(card, s.far.material, 3000); this.dark = new Herd(card, s.far.material, 8000, s.far.shade);
       this.group.add(this.cards.mesh, this.near.mesh, this.dark.mesh, ...[...this.levels, ...this.casters].flat().map((h) => h.mesh));
@@ -92,14 +178,20 @@ export class Flora {
   }
   get on() { return !!this.s?.ready; }
   /** Whether there is a scanned plant for this kind of TREE. surveyed: somebody has named its species. Then the slim ones are conifers of the north and not those of the Mediterranean. */
-  covers(kind: number, surveyed = false) { return kind === TREE.leaf || kind === TREE.fir || kind === TREE.tall || kind === TREE.pine || (surveyed && kind === TREE.cypress); }
+  covers(kind: number, surveyed = false) { return kind === TREE.leaf || kind === TREE.fir || kind === TREE.tall || kind === TREE.pine || !!PALMS[kind] || (surveyed && kind === TREE.cypress); }
+
+  /** Only border blocks can have a wall or a crown on a square that came later. */
+  border(a: Float32Array, version: number) {
+    if (this.edges.get(a) === version) return;
+    this.coats.delete(a); this.edges.set(a, version);
+  }
 
   /** How everything in a list looks. It never changes, so it is worked out once. */
   private coat(a: Float32Array, wide: number, garden: boolean, species?: readonly string[]): Float32Array {
     const have = this.coats.get(a);
     if (have) return have;
-    const out = new Float32Array((a.length / wide) * N), d: Dress = { look: 0, high: 0, wide: 0, tint: new THREE.Color(), moss: 0 };
-    let o = 0;
+    const out = new Float32Array((a.length / wide) * N), d: Dress = { look: 0, high: 0, wide: 0, tint: new THREE.Color(), moss: 0 }, rows = new Int32Array(garden ? 0 : a.length / wide).fill(-1);
+    let o = 0, known: Set<number> | undefined;
     for (let i = 0; i < a.length; i += wide) {
       const x = a[i], z = a[i + 2], gx = wide > 10 ? a[i + 10] : x, gz = wide > 10 ? a[i + 11] : z; let turn = a[i + 5], thin;
       if (garden) {
@@ -114,21 +206,34 @@ export class Flora {
         thin = (Math.abs(gx * 3.17 + gz * 5.71) + turn) % 1;
         // A tree that came late grows (sprout.ts), but is the same tree from the start.
         const known = wide > 6 && a[i + 6] >= 0, part = known ? Math.min(1, (a[i + 3] * FORM[a[i + 4]][0]) / a[i + 7]) : 1;
-        if (!dress(d, this.region, a[i + 4], a[i + 3], gx, gz, turn, species && known ? species[a[i + 6]] : undefined, known ? a[i + 7] : 0, known ? a[i + 8] / part : 0)) continue;
+        if (!dress(d, this.region, a[i + 4], a[i + 3], gx, gz, turn, species && known ? species[a[i + 6]] : undefined, known ? a[i + 7] : 0, known ? a[i + 8] / part : 0, a[i + 1], () => this.room(x, z), wide > 6 && a[i + 6] === -2)) continue;
         if (part < 0.995) { d.high *= part; d.wide *= part; }
       }
-      const l = LOOKS[NAMES[d.look]], own = !garden && wide > 6 && a[i + 6] >= 0 && a[i + 9] > 0 && l.girth ? a[i + 9] / 2 / Math.sqrt(l.stems!) / (d.wide / l.wide) : 0;
+      const l = LOOKS[NAMES[d.look]], own = !garden && d.look !== banyan && wide > 6 && a[i + 6] >= 0 && a[i + 9] > 0 && l.girth ? a[i + 9] / 2 / Math.sqrt(l.stems!) / (d.wide / l.wide) : 0;
+      if (!garden && wide > 6 && a[i + 6] >= 0 && !VAGUE.has(species?.[a[i + 6]] ?? 'palm')) (known ??= new Set()).add(o);
       // Within reason: boughs and roots are made for the trunk of the model.
       const thicker = own ? Math.min(1.7, Math.max(0.6, own / l.girth!)) * l.girth! - l.girth! : 0;
-      out.set([x, a[i + 1] - (garden ? 0 : 0.06), z, turn, d.high / l.high, d.wide / l.wide, d.look, d.tint.r, d.tint.g, d.tint.b, d.moss, thin, Math.max(d.high, d.wide * 1.5), 0, 0, 0, 0, thicker], o); o += N;
+      if (!garden) rows[i / wide] = o;
+      out.set([x, a[i + 1] - (garden ? 0 : 0.06), z, turn, d.high / l.high, d.wide / l.wide, d.look, d.tint.r, d.tint.g, d.tint.b, d.bloom ? -d.bloom : d.moss, thin, Math.max(d.high, d.wide * 1.5), 0, 0, 0, 0, thicker], o); o += N;
     }
     const cut = out.slice(0, o);
-    this.coats.set(a, cut);
+    if (known) surveyed.set(cut, known);
+    this.coats.set(a, cut); this.rows.set(a, rows);
     return cut;
+  }
+
+  /** Height and crown radius of the scanned broad tree that will take the place of tree i, in metres, so that the simple one there until then has the same. Nothing for palms and what is not known yet. */
+  stand(a: Float32Array, i: number, wide: number): [high: number, wide: number] | undefined {
+    const d = this.coats.get(a), o = this.rows.get(a)?.[i / wide] ?? -1;
+    if (!d || o < 0) return;
+    const l = LOOKS[NAMES[d[o + 6]]];
+    return l.palm ? undefined : [d[o + 4] * l.high, d[o + 5] * l.wide];
   }
 
   /** Sorts all plants around p anew. trees, yard: blocks of them, the nearest first. wide: how many numbers a tree has there. */
   sort(p: THREE.Vector3, high: boolean, trees: [number, Float32Array][], yard: [number, Float32Array][], reach: number, wide = 6, species?: readonly string[]) {
+    // Before the scanned plants are ready too: the simple ones take their shape from here.
+    if (this.region.tropic && this.region.dry <= 0.6 && trees.some(([, a]) => !this.coats.has(a))) understorey(trees.map(([, a]) => this.coat(a, wide, false, species)), this.trunks);
     if (!this.on) return;
     const { cards, casters } = this, walk = high ? 60 : WALK, m = lit.all, R = LIT.right * 4, U = LIT.up * 4, S = LIT.sun * 4, throwers: number[][] = [[], [], []], from: Float32Array[][] = [[], [], []];
     const pa = p.x * m[R] + p.y * m[R + 1] + p.z * m[R + 2], pb = p.x * m[U] + p.y * m[U + 1] + p.z * m[U + 2], pd = p.x * m[S] + p.y * m[S + 1] + p.z * m[S + 2];
@@ -142,7 +247,7 @@ export class Flora {
         const flat = Math.hypot(d[i] - p.x, d[i + 2] - p.z), size = d[i + 12];
         if (flat > reach || (away >= AFAR && flat >= AFAR && (d[i + 11] * 61) % 1 >= share)) continue;
         const dist = Math.hypot(flat, d[i + 1] + size * 0.5 - p.y);
-        if (dist > this.step(2, size) * 1.08 + walk) {
+        if (dist > step(2, d, i, this.detail) * 1.08 + walk) {
           // Let individual crowns give way to the continuous canopy at different distances.
           const end = this.short ? reach * (.68 + .32 * d[i + 11]) : 0;
           if (!cards.full && dist < Math.min(end || Infinity, LOOKS[NAMES[d[i + 6]]].end ?? Infinity) + walk) cards.add(d, i, 2, d[i + 6], 3, end);
@@ -160,10 +265,10 @@ export class Flora {
     dark.n = 0;
     for (let k = 0; k < 3; k++) {
       throwers[k].forEach((i, j) => {
-        const d = from[k][j], l = casters[d[i + 6]], away = Math.hypot(d[i] - p.x, d[i + 2] - p.z), near = this.step(1, d[i + 12]);
+        const d = from[k][j], l = casters[d[i + 6]], away = Math.hypot(d[i] - p.x, d[i + 2] - p.z), near = step(1, d, i, this.detail);
         // Single leaves only where the finest map shows them. In the middle one a card will do from a little farther on.
         const h = k < 1 ? l[away < near * 0.65 && !l[0].full ? 0 : 1] : k < 2 && away < near * 1.2 ? l[1] : null;
-        if (h && !h.full) { h.add(d, i, h === l[0] ? 1 : SAME[d[i + 6]].shadow[1], 0); cards_.push([d, i]); if (h === l[0]) leafy.push([d, i]); } else if (k < 2) { if (!dark.full) dark.add(d, i, SAME[d[i + 6]].shadow[3], d[i + 6]); } else cards_.push([d, i]);
+        if (h && !h.full) { h.add(d, i, SAME[d[i + 6]].shadow[h === l[0] ? 0 : 1], 0); cards_.push([d, i]); if (h === l[0]) leafy.push([d, i]); } else if (k < 2) { if (!dark.full) dark.add(d, i, SAME[d[i + 6]].shadow[3], d[i + 6]); } else cards_.push([d, i]);
       });
       for (const l of casters) { l[0].upTo[k] = k ? 0 : l[0].n; l[1].upTo[k] = k < 2 ? l[1].n : 0; }
       // Those with every leaf in the finest map have fewer in the middle one.
@@ -179,8 +284,6 @@ export class Flora {
     const most = small() ? 900 : 2600, want = Math.min(small() ? 0.6 : 1, Math.max(0.3, this.detail * Math.sqrt(most / Math.max(1, this.some))));
     this.detail += Math.max(-0.04, Math.min(0.04, want - this.detail));
   }
-  private step(k: number, size: number) { return Math.min(STEPS[k][2], Math.max(STEPS[k][0], STEPS[k][1] * size)) * this.detail; }
-
   /** On a mountain put the bare winter silhouettes in the same draw as the firs.
    * Keep the crossed branches in the shadow maps. */
   winter(reach: number) {
@@ -263,7 +366,7 @@ export class Flora {
       // The version changes in half a second, so that nothing stays half changed when you stop. What was out of sight changes at once, and nothing goes to and fro at the same place.
       const fresh = d[i + 16] !== this.now - 1, have = d[i + 13];
       let v = 0;
-      for (; v < 3; v++) if (dist < this.step(v, size) * (fresh ? 1 : have <= v ? 1.05 : 0.95)) break;
+      for (; v < 3; v++) if (dist < step(v, d, i, this.detail) * (fresh ? 1 : have <= v ? 1.05 : 0.95)) break;
       d[i + 16] = this.now;
       if (fresh) { d[i + 13] = v; d[i + 15] = 0; }
       else if (d[i + 15] > 0) { d[i + 15] += dt * 2; if (d[i + 15] >= 1) { d[i + 13] = d[i + 14]; d[i + 15] = 0; } }
@@ -282,7 +385,8 @@ export class Flora {
       s.warm ??= s.far.prepare(r, s.shapes[0][0]).catch(() => {}).then(() => { s.taken = 0; s.warm = undefined; });
       return;
     }
-    if (s.taken < NAMES.length) { s.far.take(r, s.taken, s.shapes[s.taken][0]); s.taken++; return; }
+    // At picture scale the finer twigs would close the holes between bunches.
+    if (s.taken < NAMES.length) { s.far.take(r, s.taken, s.shapes[s.taken][s.taken === mango || s.taken === ficus || s.taken === banyan ? 2 : 0]); s.taken++; return; }
     if (s.warm) return;
     s.far.done();
     let top: THREE.Object3D = this.group;
@@ -296,10 +400,10 @@ export class Flora {
     const scene = top as THREE.Scene, fog = scene.fog;
     scene.fog = null;
     try {
-      for (const [mesh, shade] of [[this.cards.mesh, s.far.shade], [this.levels[0][0].mesh, s.shade]] as const) {
+      for (const [mesh, shade] of [[this.cards.mesh, s.far.shade], [this.levels[0][0].mesh, s.shade[0]]] as const) {
         const sample = new Herd(mesh.geometry, shade, 1).mesh;
         shade.alphaTest = .5; r.compile(sample, camera, scene);
-        if (shade === s.shade) { shade.alphaTest = 0; r.compile(sample, camera, scene); }
+        if (shade === s.shade[0]) { shade.alphaTest = 0; r.compile(sample, camera, scene); }
       }
     } finally { scene.fog = fog; }
     s.warm = r.compileAsync(some, camera, scene).catch(() => {}).then(() => { to.dispose(); if (s.taken === NAMES.length) { s.ready = true; this.again(); } });

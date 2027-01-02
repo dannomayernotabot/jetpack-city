@@ -12,6 +12,10 @@ export const SPECIES = [
   { name: 'linden', kind: 0, trunk: 0.024 }, { name: 'hornbeam', kind: 0, trunk: 0.02 }, { name: 'sweetgum', kind: 0, trunk: 0.022 }, { name: 'ginkgo', kind: 0, trunk: 0.02 },
   { name: 'poplar', kind: 0, trunk: 0.022 }, { name: 'alder', kind: 0, trunk: 0.016 }, { name: 'holly', kind: 0, trunk: 0.024 }, { name: 'madrona', kind: 0, trunk: 0.026 },
   { name: 'willow', kind: 0, trunk: 0.04 }, { name: 'chestnut', kind: 0, trunk: 0.032 }, { name: 'shrub', kind: 0, trunk: 0.02 },
+  { name: 'coconut', kind: 2, trunk: 0.03 }, { name: 'feather palm', kind: 2, trunk: 0.035 }, { name: 'fan palm', kind: 2, trunk: 0.04 },
+  { name: 'monkeypod', kind: 0, trunk: 0.07 }, { name: 'mango', kind: 0, trunk: 0.045 }, { name: 'banyan', kind: 0, trunk: 0.075 }, { name: 'tropical evergreen', kind: 0, trunk: 0.04 },
+  { name: 'ironwood', kind: 0, trunk: 0.025 }, { name: 'cook pine', kind: 0, trunk: 0.021 },
+  { name: 'shower tree', kind: 0, trunk: 0.045 }, { name: 'poinciana', kind: 0, trunk: 0.055 }, { name: 'pink tecoma', kind: 0, trunk: 0.032 }, { name: 'white tecoma', kind: 0, trunk: 0.04 },
 ] as const;
 /** How high each kind of TREE is drawn at size 1, and how far its crown reaches from the trunk. */
 export const FORM = [[7, 2.6], [12, 2.85], [12.5, 2.5], [12, 2.4], [19, 1.8], [10.5, 3.2], [8.3, 3.2], [10.9, 0.95]];

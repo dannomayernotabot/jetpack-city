@@ -1,6 +1,7 @@
 import { ALPINE_REACH } from './cover';
 import { frost } from './snow';
 import * as THREE from 'three';
+import { datePalm } from '../shared/region';
 import { grove, FORM, SPECIES, speciesOf as numberOf, type Species } from '../shared/species';
 import { PALMS, PLOT, THING, TREE, type TileData } from '../shared/types';
 import type { World } from '../world';
@@ -34,7 +35,7 @@ const TURNED = [0xb39a48, 0xa8923f, 0xbfa24a, 0x9f7a3a, 0x8f8a42, 0xa0603a].map(
 /** Colours for each kind of thing, in the order of THING. */
 const COATS = [[0xb3261c, 0xb3261c, 0xd8a81c, 0x9fa4a3], [0xffffff], [0xffffff], [0x8d8a84, 0x9a5a3c, 0x55595b, 0x3f4a42], [0xffffff], [0x4c6350, 0x7d8380, 0x2f4d6b], [0xffffff], [0xa3392c, 0x2f5a45, 0xd9cdb0, 0x27415f, 0xc98a2c], [0xd8d2c4, 0x6b4a30, 0x3a3f42, 0xb9a582], [0x23282c, 0x2c4a66, 0x7d2a26, 0x35584a, 0xb8b4a8, 0x1b1d1f]].map((l) => l.map((c) => new THREE.Color(c)));
 const BIN = 128;
-/** TileData.trees, forms (-1 if unmeasured), then the position used to choose the grove. */
+/** TileData.trees, forms (negative species are guesses, -2 on open lawn), then the position used to choose the grove. */
 const WOODY = 12, NAMED = SPECIES.map((s) => s.name), SHRUB = numberOf('shrub'), EVERGREEN = new Set((['shrub', 'holly', 'madrona'] as Species[]).map(numberOf));
 /** From far away small trees are lost between the large ones. */
 const lost = (a: Float32Array, i: number, d: number) => a[i + 6] >= 0 && d > FROM_AFAR && a[i + 7] < 3.5 + (d - FROM_AFAR) / 90;
@@ -58,7 +59,7 @@ export class Props {
   constructor(private world: World, eye: Eye) {
     const wood = bark(), region = world.region;
     if (!region.snow) makeRoom(wood, true);
-    this.flora = new Flora(region, () => { this.seen = -1; });
+    this.flora = new Flora(region, () => { this.seen = -1; }, (x, z) => world.roomForTree(x, z), world.trunks);
     this.group.add(this.flora.group);
     const leaves = (picture: number) => {
       const m = new THREE.MeshLambertMaterial({ map: PICTURES[picture] ??= leafPicture(picture), alphaTest: 0.4, alphaToCoverage: true, side: THREE.DoubleSide }), size = m.map!.userData.size as number;
@@ -77,8 +78,7 @@ export class Props {
       else makeRoom(m);
       return m;
     };
-    // Around the Mediterranean and in Arabia grows the stout date palm, elsewhere the slim one of the tropics.
-    const date = region.europe || (region.dry > 0.6 && region.cc !== 'us');
+    const date = datePalm(region);
     for (const kind of Object.values(TREE)) {
       const k = speciesOf(kind, date), many = kind === TREE.leaf ? 110 : kind === TREE.tall ? 170 : 150;
       const set: Trees = { near: k.near.map((g) => new Many(g.leaves, leaves(k.close), many, true, true)), nearTrunk: k.near.map((g) => new Many(g.wood, wood, many, true)), far: new Many(k.far.leaves, leaves(k.away), 9000, true, true), farTrunk: new Many(region.snow && kind === TREE.leaf ? leafless() : k.far.wood, wood, kind === TREE.leaf ? 9900 : 9000, false) };
@@ -155,6 +155,7 @@ export class Props {
       const k = (Math.floor((a[i] - t.x) / BIN) + 1) * 64 + Math.floor((a[i + 2] - t.z) / BIN) + 1, l = lists.get(k) ?? [];
       for (let j = 0; j < step; j++) l.push(a[i + j]);
       if (step < width) for (let j = 0, q = (i / 6) * 4; j < 4; j++) l.push(f ? f[q + j] : -1);
+      if (name === 'trees' && t.clearings?.[i / 6]) l[l.length - 4] = -2;
       if (name === 'trees') l.push(t.groves?.[i / 3] ?? a[i], t.groves?.[i / 3 + 1] ?? a[i + 2]);
       lists.set(k, l);
     }
@@ -170,8 +171,10 @@ export class Props {
       if (d.lod || x < d.x - reach || z < d.z - reach || x > d.x + d.size + reach || z > d.z + d.size + reach) continue;
       const age = name === 'trees' && d.late ? (performance.now() - d.late) / 1000 : GROWN;
       for (const [k, a] of this.bin(d, name, width)) {
-        const away = Math.hypot(d.x + (Math.floor(k / 64) - 0.5) * BIN - x, d.z + (k % 64 - 0.5) * BIN - z);
-        if (away <= reach + BIN * 0.71) out.push([away, age < GROWN ? sprout(a, width, age, x, z) : a]);
+        const u = (Math.floor(k / 64) - 0.5) * BIN, v = (k % 64 - 0.5) * BIN, away = Math.hypot(d.x + u - x, d.z + v - z);
+        if (away > reach + BIN * 0.71) continue;
+        if (name === 'trees' && this.world.region.tropic && Math.min(u, v, d.size - u, d.size - v) < BIN / 2 + 76) this.flora.border(a, this.world.version);
+        out.push([away, age < GROWN ? sprout(a, width, age, x, z) : a]);
       }
     }
     return out.sort((a, b) => a[0] - b[0]);
@@ -235,7 +238,9 @@ export class Props {
     const tree = (a: Float32Array, i: number, d: number) => {
       const bare = region.snow && a[i + 4] === TREE.leaf && !EVERGREEN.has(a[i + 6]);
       if (!bare && flora.there && flora.covers(a[i + 4], a[i + 6] >= 0)) return;
-      const kind = a[i + 4], c = this.crowns[kind], turn = a[i + 5], true_ = a[i + 6] >= 0, low = a[i + 6] === SHRUB, high_ = low ? a[i + 3] * 1.7 : a[i + 3], size = true_ && !PALMS[kind] ? Math.min(high_ * 1.9, Math.max(high_ * 0.5, a[i + 8] / FORM[kind][1])) : high_, tall = high_ / size, x = a[i], y = a[i + 1] - (low ? 2.7 * high_ : 0.1), z = a[i + 2], lone = (turn * 31) % 1 < 0.22, sort = lone ? (turn * 97) % 1 : grove(a[i + 10], a[i + 11], 1), v = Math.floor((kind ? (turn * 97) % 1 : sort) * c.near.length), near = !high && d < (region.alpine ? 47 : CLOSE) && !c.near[v].full;
+      // Until the scanned plants are there: a rain tree is wide from the start, and no palm stands in a crown that will take its place.
+      const as = region.tropic && !flora.there && a[i + 6] !== SHRUB ? flora.stand(a, i, WOODY) : undefined;
+      const kind = as && PALMS[a[i + 4]] ? TREE.leaf : a[i + 4], c = this.crowns[kind], turn = a[i + 5], true_ = a[i + 6] >= 0, low = a[i + 6] === SHRUB, high_ = low ? a[i + 3] * 1.7 : a[i + 3], size = as ? as[1] / FORM[kind][1] : true_ && !PALMS[kind] ? Math.min(high_ * 1.9, Math.max(high_ * 0.5, a[i + 8] / FORM[kind][1])) : high_, tall = (as ? as[0] / FORM[kind][0] : high_) / size, x = a[i], y = a[i + 1] - (low ? 2.7 * high_ : 0.1), z = a[i + 2], lone = (turn * 31) % 1 < 0.22, sort = lone ? (turn * 97) % 1 : grove(a[i + 10], a[i + 11], 1), v = Math.floor((kind ? (turn * 97) % 1 : sort) * c.near.length), near = !high && d < (region.alpine ? 47 : CLOSE) && !c.near[v].full;
       const leaf = near ? c.near[v] : !kind && d < 230 && !this.middle.full ? this.middle : c.far, stem = near ? c.nearTrunk[v] : c.farTrunk, palm = PALMS[kind];
       if (bare) {
         if (d >= FROM_AFAR) return;
@@ -252,7 +257,7 @@ export class Props {
     };
     // The closest get the full shape. So these wait until all are known.
     const region = this.world.region, first: [number, Float32Array, number][] = [];
-    const reach = region.alpine ? ALPINE_REACH : high ? 2200 : 1100, blocks = this.blocks('trees', WOODY, p.x, p.z, reach), share = this.thinned(blocks);
+    const reach = region.alpine ? ALPINE_REACH : high ? 2200 : 1100, blocks = this.blocks('trees', WOODY, p.x, p.z, reach + (this.world.trunks ? 18 : region.tropic ? 16 : 0)), share = this.thinned(blocks);
     flora.sort(p, high, blocks, high ? [] : this.blocks('yard', 8, p.x, p.z, 190), reach, WOODY, NAMED);
     const close = blocks.filter(([d]) => d <= CLOSE + BIN * 0.71);
     if (!high) this.each('trees', WOODY, p.x, p.z, CLOSE, (a, i, d) => { if (!lost(a, i, d)) first.push([d, a, i]); }, close);
