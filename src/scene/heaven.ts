@@ -6,9 +6,9 @@ import { draw, pass, warm } from './shade';
 // The sky is a picture of the whole dome: sunlight scattered by air, fair-weather clouds with depth, thin ice clouds far above them. It is far too much work for every frame,
 // so it is drawn once in a rough version, and then again in good quality, a small piece with each frame, and faded in. After a while the next one follows, in which the clouds have moved on.
 
-const W = little ? 2048 : 4096, H = little ? 512 : 1024, COLUMNS = 32, ROWS = 8;
+const W = little ? 2048 : 4096, H = little ? 512 : 1024, COLUMNS = 32, ROWS = 16;
 /** Seconds between two skies, and how long one takes to fade into the next. */
-const REST = 40, FADE = 25;
+const REST = 36, FADE = 25;
 
 export interface Weather {
   /** Height of the sun as the air sees it, in degrees. After sunset it is below the horizon. */ rise: number;
@@ -30,6 +30,7 @@ float h31(vec3 p) { p = fract(p * .1031); p += dot(p, p.zyx + 31.32); return fra
 float n3(vec3 p) { vec3 i = floor(p), f = fract(p); f *= f * (3. - 2. * f); return mix(mix(mix(h31(i), h31(i + vec3(1, 0, 0)), f.x), mix(h31(i + vec3(0, 1, 0)), h31(i + vec3(1, 1, 0)), f.x), f.y), mix(mix(h31(i + vec3(0, 0, 1)), h31(i + vec3(1, 0, 1)), f.x), mix(h31(i + vec3(0, 1, 1)), h31(i + vec3(1, 1, 1)), f.x), f.y), f.z); }
 float f3(vec3 p, int n) { float a = .5, s = 0.; for (int i = 0; i < 6; i++) { if (i >= n) break; s += a * n3(p); p = p * 2.07 + 11.3; a *= .5; } return s; }`;
 
+// Direct3D compiles a function anew for each place that calls it, and noise is long. So whatever needs noise here takes turns in a loop: written out one after the other, people on Windows waited for it at every start.
 const SKY = /* glsl */ `
 varying vec2 vUv; uniform vec3 uSun, uLight; uniform vec4 uAir, uCloud, uMore; uniform float uTime; uniform int uFine; uniform sampler2D uPhoto; uniform vec2 uTurn; // uAir: brightness, haze, pale, town; uCloud: cover, thickness, density, cirrus; uMore: glow, base height, softness
 ${NOISE3}
@@ -58,23 +59,32 @@ vec3 air(vec3 d) {
 }
 /** How thick the cloud is at a point. h: height in the layer from 0 to 1. */
 float cloud(vec3 p, float h, int detail) {
-  vec3 w = p + vec3(uTime * 9., 0., uTime * 4.); float big = f3(vec3(w.xz / 5200., 3.7), 3) * 1.14, field = smoothstep(.25, .8, n3(vec3(w.xz / 21000., 9.1))) * .16;
-  // Flat below, heaped above: the higher up, the more is needed to be cloud.
-  float need = 1. - uCloud.x - field + h * h * .3 * (1. - uCloud.x * .6), d = big - need * .82; if (d < -.12) return 0.;
-  d += (f3(w / vec3(900., 700., 900.) + 5., detail > 3 ? 4 : 3) - .47) * .5; if (d <= 0.) return 0.;
-  if (detail > 3) { float puff = 1. - abs(2. * f3(w / 230. + 2., 4) * 1.07 - 1.); d -= puff * puff * .2 * (1. - smoothstep(.08, .4, d)); }
+  vec3 w = p + vec3(uTime * 9., 0., uTime * 4.); float need = 0., d = 0.;
+  for (int k = 0; k < 4; k++) {
+    float s = f3(k == 0 ? vec3(w.xz / 21000., 9.1) : k == 1 ? vec3(w.xz / 5200., 3.7) : k == 2 ? w / vec3(900., 700., 900.) + 5. : w / 230. + 2., k == 0 ? 1 : k == 1 || detail < 4 ? 3 : 4);
+    // Flat below, heaped above: the higher up, the more is needed to be cloud.
+    if (k == 0) need = 1. - uCloud.x - smoothstep(.25, .8, s * 2.) * .16 + h * h * .3 * (1. - uCloud.x * .6);
+    else if (k == 1) { d = s * 1.14 - need * .82; if (d < -.12) return 0.; }
+    else if (k == 2) { d += (s - .47) * .5; if (d <= 0.) return 0.; if (detail < 4) break; }
+    else { float puff = 1. - abs(2. * s * 1.07 - 1.); d -= puff * puff * .2 * (1. - smoothstep(.08, .4, d)); }
+  }
   return smoothstep(0., uMore.z, d) * smoothstep(0., .09, h) * (1. - smoothstep(.82, 1., h));
 }
 void main() {
   float up = vUv.y * vUv.y * 1.5707963, a = (vUv.x - .5) * 6.2831853; vec3 d = vec3(cos(a) * cos(up), sin(up), sin(a) * cos(up));
   if (uTurn.y > 0.) { gl_FragColor = vec4(texture2D(uPhoto, vec2(fract(vUv.x + uTurn.x), .5 + up / 3.14159265)).rgb * uTurn.y, 1.); return; }
-  vec3 sky = air(d), o = vec3(0., R + 80., 0.); float m = dot(d, uSun), veil = 1.; vec3 c = sky, above = air(normalize(vec3(.2, 1., .1))) * 3.;
+  vec3 sky, above; for (int i = 0; i < 2; i++) { vec3 a_ = air(i < 1 ? d : normalize(vec3(.2, 1., .1))); if (i < 1) sky = a_; else above = a_ * 3.; }
+  vec3 o = vec3(0., R + 80., 0.), c = sky; float m = dot(d, uSun), veil = 1.;
   // After sunset the sun still shines on whatever is high enough.
   float rise = degrees(asin(uSun.y)); vec3 high = mix(uLight, vec3(dot(uLight, vec3(.3, .59, .11))), .3) * uMore.x, sunny = high * smoothstep(-1.8, -.6, rise), iced = high * smoothstep(-4.8, -2.4, rise);
   // Ice clouds: long threads that the wind has drawn out.
   if (uCloud.w > 0. && up > .015) {
-    float t = outOf(o, d, R + 9000.); vec2 p = (d * t).xz / 9000.; p = mat2(.82, .57, -.57, .82) * p; vec2 q = p + (vec2(f3(vec3(p * .7, 1.), 4), f3(vec3(p * .7, 8.), 4)) - .5) * .4;
-    float thread = f3(vec3(q * vec2(.5, 4.2), 2.), 6) * .72 + f3(vec3(p * 5.5, 4.), 4) * .28, k = smoothstep(.5, .95, thread + .24 * f3(vec3(q * .33, 5.), 3) * 1.1) * smoothstep(.34, .62, f3(vec3(p * .28, 15.), 3) + .1) * uCloud.w;
+    float t = outOf(o, d, R + 9000.); vec2 p = (d * t).xz / 9000.; p = mat2(.82, .57, -.57, .82) * p; vec4 g = vec4(0.); // g.xy: how the wind has bent the threads, g.z: the threads, g.w: where there are any
+    for (int i = 0; i < 6; i++) {
+      vec2 q = p + (g.xy - .5) * .4; vec3 at = i == 0 ? vec3(p * .7, 1.) : i == 1 ? vec3(p * .7, 8.) : i == 2 ? vec3(q * vec2(.5, 4.2), 2.) : i == 3 ? vec3(p * 5.5, 4.) : i == 4 ? vec3(q * .33, 5.) : vec3(p * .28, 15.);
+      g += f3(at, i == 2 ? 6 : i < 4 ? 4 : 3) * (i == 0 ? vec4(1., 0., 0., 0.) : i == 1 ? vec4(0., 1., 0., 0.) : i == 5 ? vec4(0., 0., 0., 1.) : vec4(0., 0., i == 2 ? .72 : i == 3 ? .28 : .264, 0.));
+    }
+    float k = smoothstep(.5, .95, g.z) * smoothstep(.34, .62, g.w + .1) * uCloud.w;
     k *= .6 * smoothstep(.015, .16, up); c = mix(c, iced * (.13 + .5 * hg(m, .62)) + sky * .6, k); veil *= 1. - k * .75;
   }
   // The clouds below them, step by step from here to there.
@@ -84,10 +94,14 @@ void main() {
     float lobe0 = mix(hg(m, .78), hg(m, -.2), .3), lobe1 = mix(hg(m, .5), hg(m, -.1), .4), lobe2 = .0796;
     for (int i = 0; i < 72; i++) {
       if (i >= n || T < .012) break;
-      vec3 p = d * t; float h = clamp((highAt(t, d) - uMore.y) / uCloud.y, 0., 1.); p.y = h * uCloud.y; float k = cloud(p, h, uFine > 0 ? 4 : 3);
+      vec3 p = d * t; float h = clamp((highAt(t, d) - uMore.y) / uCloud.y, 0., 1.); p.y = h * uCloud.y;
+      // How thick the cloud is here, and then, where there is any, how much of it lies between here and the sun. After sunset that makes no difference.
+      float k = 0., shade = 0., l = 70.; vec3 q = p;
+      for (int j = 0; j < (rise > -1.8 ? 7 : 1); j++) {
+        float g = h; if (j > 0) { q += uSun * l; g = q.y / uCloud.y; if (g > 1. || (g < 0. && uSun.y < 0.)) break; }
+        float c_ = cloud(q, clamp(g, 0., 1.), j < 1 && uFine > 0 ? 4 : 3); if (j > 0) { shade += c_ * l; l *= 1.75; } else { k = c_; if (k <= .002) break; }
+      }
       if (k > .002) {
-        float shade = 0., l = 70.; vec3 q = p;
-        for (int j = 0; j < 6; j++) { q += uSun * l; float g = q.y / uCloud.y; if (g > 1. || (g < 0. && uSun.y < 0.)) break; shade += cloud(q, clamp(g, 0., 1.), 3) * l; l *= 1.75; }
         // Light that bounces around in the cloud gets deeper into it than light that comes straight from the sun.
         float o_ = shade * uCloud.z, sun = exp(-o_) * lobe0 + .55 * exp(-o_ * .28) * lobe1 + .55 * exp(-o_ * .09) * lobe2, take = 1. - exp(-k * uCloud.z * s);
         vec3 light = sunny * sun * 3.1 + above * (.07 + .17 * h) + uAir.w * vec3(1., .72, .46) * (1. - h) * .5 + sky * .12;
@@ -157,7 +171,7 @@ export class Heaven {
       this.u.uFine.value = 1; if (!this.piece) this.u.uTime.value = this.clock;
       // The first good one is wanted soon.
       to.scissorTest = true;
-      for (let n = this.fade < FADE ? 8 : 1; n && this.piece >= 0; n--) { to.scissor.set((this.piece % COLUMNS) * w, Math.floor(this.piece / COLUMNS) * h, w, h); draw(this.renderer, this.quad, to); if (++this.piece === COLUMNS * ROWS) this.piece = -1; }
+      for (let n = this.fade < FADE ? 14 : 1; n && this.piece >= 0; n--) { to.scissor.set((this.piece % COLUMNS) * w, Math.floor(this.piece / COLUMNS) * h, w, h); draw(this.renderer, this.quad, to); if (++this.piece === COLUMNS * ROWS) this.piece = -1; }
       to.scissorTest = false; this.renderer.setRenderTarget(null);
       return null;
     }
