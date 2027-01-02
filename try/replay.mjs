@@ -49,6 +49,14 @@ for (const r of all) if (r.slow && fxc) {
   for (let i = 0; i < (r.link > 800 ? 1 : 7); i++) { const t = performance.now(); const o = spawnSync(fxc, ['/nologo', '/T', 'ps_5_0', '/O2', '/E', 'main', '/Fc', 'a.asm', 'a.hlsl'], { encoding: 'utf8' }); r.fxc = Math.min(r.fxc, Math.round((performance.now() - t) * 10) / 10); r.said = String(o.stderr).slice(0, 2000); }
   try { r.asm = readFileSync('a.asm', 'utf8'); } catch { r.asm = r.said; }
 }
+// HLSL written by hand (hlsl in the recording), with other settings of the compiler where its name begins with "flags".
+const byHand = JSON.parse(gunzipSync(readFileSync(file)).toString()).hlsl ?? {}, more = {};
+if (fxc && +shard === 0) for (const [name, text] of Object.entries(byHand)) for (const flags of name.startsWith('flags') ? [['/O2'], ['/Od'], ['/O0'], ['/O3'], ['/O2', '/Vd'], ['/O2', '/Gfa'], ['/O2', '/Gfp']] : [['/O2']]) {
+  writeFileSync('b.hlsl', text); let best = 1e9, said = '';
+  for (let i = 0; i < 7; i++) { const t = performance.now(), o = spawnSync(fxc, ['/nologo', '/T', 'ps_5_0', ...flags, '/E', 'main', '/Fc', 'b.asm', 'b.hlsl'], { encoding: 'utf8' }); best = Math.min(best, performance.now() - t); if (o.status) said = String(o.stderr).slice(0, 300); }
+  more[name + ' ' + flags.join(' ')] = [Math.round(best * 10) / 10, said ? 0 : +(/Approximately (\d+)/.exec(readFileSync('b.asm', 'utf8'))?.[1] ?? 0), said];
+}
+if (all[0]) all[0].more = more;
 writeFileSync(out, JSON.stringify(all));
 console.log('TOTAL', all.length, 'programs; compile', all.reduce((s, r) => s + r.compile, 0), 'link', all.reduce((s, r) => s + r.link, 0), 'draws', all.reduce((s, r) => s + Object.values(r.draws).reduce((q, d) => q + parseInt(d), 0), 0), 'ms');
 await b.close(); server.close(); process.exit(0);
