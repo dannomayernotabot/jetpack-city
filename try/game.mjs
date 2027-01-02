@@ -61,7 +61,7 @@ for (let n = 1; n <= +starts; n++) {
     if (s.mode === 'riding' && !riding) riding = Date.now(); if (riding && Date.now() - riding > 10000) break;
     await rest(5000);
   }
-  const r = await p.evaluate(() => ({ now: performance.now(), stood: window.__stood, held: window.__held, said: window.__said, gaps: window.__gaps, card: window.__card, marks: performance.getEntriesByType('mark').map((m) => [m.name, Math.round(m.startTime)]), list: window.__programs.map((r, i) => ({ i, name: /#define SHADER_NAME (.*)/.exec(r.fs)?.[1] ?? '?', at: r.at, done: r.done, drawn: r.drawn, size: r.fs.length })) }));
+  const r = await p.evaluate(() => ({ now: performance.now(), stood: window.__stood, held: window.__held, said: window.__said, gaps: window.__gaps, card: window.__card, marks: performance.getEntriesByType('mark').map((m) => [m.name, Math.round(m.startTime)]), list: window.__programs.map((r, i) => ({ i, name: [/#define SHADER_NAME (.+)/.exec(r.fs)?.[1] ?? '', /#define SHADER_TYPE (\w+)/.exec(r.fs)?.[1] ?? '', ...['MOVES', 'MIRROR', 'OPAQUE', 'ALPHA_TO_COVERAGE'].filter((d) => new RegExp('#define ' + d + '\\b').test(r.fs))].join(' '), at: r.at, done: r.done, drawn: r.drawn, size: r.fs.length })) }));
   writeFileSync(`${out}/game${n}.json`, JSON.stringify(r));
   await Promise.race([cdp.send('Profiler.stop').then(({ profile }) => writeFileSync(`${out}/game${n}.cpuprofile`, JSON.stringify(profile))), rest(60000)]).catch((e) => console.log('no profile', e.message));
   await p.screenshot({ path: `${out}/game${n}.png`, timeout: 60000 }).catch((e) => console.log('no picture', e.message.slice(0, 80)));
@@ -71,6 +71,8 @@ for (let n = 1; n <= +starts; n++) {
   console.log('STOOD STILL page:', list(r.stood)); console.log('STOOD STILL its pictures:', list(r.gaps)); console.log('STOOD STILL card:', list(r.card));
   console.log('MARKS said', r.said.map((m) => m.join(' ')).join(' | '));
   for (const h of r.held.filter((h) => h[1] < ready).sort((a, b) => b[2] - a[2]).slice(0, 12)) console.log(`#0 HELD ${h[2]} ms at ${h[1]} by ${h[0]} ${h[3]}: ${h[4]}`);
+  // Direct3D builds whatever fills two pictures a second time at its first draw.
+  const twice = r.list.filter((x) => x.drawn['11']); console.log('MARKS built twice:', twice.length, 'of', r.list.length, twice.map((x) => `#${x.i} ${x.name} ${x.size} characters, drawn at ${x.drawn['11']}`).join(' | '));
   console.log('SLOWEST', r.list.filter((x) => (x.done ?? 1e9) - x.at > 1500).sort((x, y) => (y.done ?? 1e9) - y.at - ((x.done ?? 1e9) - x.at)).slice(0, 12).map((x) => `#${x.i} ${x.name} asked ${x.at} took ${x.done ? x.done - x.at : 'never'} drawn ${JSON.stringify(x.drawn)}`).join('\n'));
   await c.close();
 }
