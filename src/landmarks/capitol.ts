@@ -31,22 +31,6 @@ function steps(p: Parts, w: number, z: number, n: number, x = 0) {
   for (let i = 0; i < n; i++) p.push(block(w, 2 + 0.16 * (n - i), 0.36, x, -1 + 0.08 * (n - i), z - 0.18 - 0.36 * i, i % 2 ? granite : 0xb3afa4));
 }
 
-// One room behind the entire screen of glass. A shop or a greenhouse has no separate lit flats.
-function glazing(parts: Parts) {
-  const mesh = made(parts, 'glass'), m = mesh.material as THREE.MeshStandardMaterial;
-  const compile = m.onBeforeCompile;
-  m.customProgramCacheKey = () => 'capitol-display';
-  m.onBeforeCompile = (shader, renderer) => {
-    compile.call(m, shader, renderer);
-    shader.fragmentShader = shader.fragmentShader.replace('step(.62, h21(c)) * uNight', `(
-      (.16 + .46 * streak + .21 * big) * smoothstep(-.9, 3.5, vAt.y)
-      * (1. - .68 * smoothstep(4., 10., vAt.y)) * (1. - .6 * w.y)
-      * (.35 + .65 * smoothstep(.025, .15, dot(tone, vec3(.333))))
-    ) * uNight`);
-  };
-  return mesh;
-}
-
 // Sword ferns. Each frond folds along the midrib and droops at the tip.
 function fern(x: number, y: number, z: number, scale: number) {
   const p: number[] = [], colours: number[] = [];
@@ -197,7 +181,7 @@ function conservatory() {
     for (const u of row(5, 3.2)) frame.push(block(0.09, 2.78, 0.18, x + u, 1.34, -8.87, white));
     for (const y of [1.02, 2.68]) frame.push(block(3.5, 0.12, 0.21, x, y, -8.88, white));
   }
-  return group(made(base, 'brick'), glazing(glass), made(frame, 'paint'), letters('C O N S E R V A T O R Y', 3.53, 0.42, 0, 3.04, -7.07, '#264937'));
+  return group(made(base, 'brick'), made(glass, 'display'), made(frame, 'paint'), letters('C O N S E R V A T O R Y', 3.53, 0.42, 0, 3.04, -7.07, '#264937'));
 }
 
 const museumPlan: P2[] = [[-39, -24.4], [-32, -24.4], [-32, -23], [-7, -23], [0, -24.3], [7, -23], [26, -23], [26, -23.8], [33, -23.8], [33, -14], [36.4, -14], [36.4, -3], [32, -3], [32, 5.5], [3, 5.5], [3, 9.5], [-6.4, 9.5], [-6.4, 24.5], [-16, 24.5], [-16, 22.7], [-33, 22.7], [-33, -5.5], [-34, -5.5], [-34, -15], [-39, -15]];
@@ -271,7 +255,7 @@ function asianArt() {
       if (z < -24.32 && Math.abs(x) < 5.5) p.setZ(i, z - 0.61 * (1 - (x / 5.5) ** 2));
     }
   }
-  const front = group(made(stone, 'stone'), glazing(glass), made(bronze, 'copper'), letters('S E A T T L E   A R T   M U S E U M', 9.86, 0.79, 0, 9.51, -24.65, '#564d40', 'Georgia', 24));
+  const front = group(made(stone, 'stone'), made(glass, 'display'), made(bronze, 'copper'), letters('S E A T T L E   A R T   M U S E U M', 9.86, 0.79, 0, 9.51, -24.65, '#564d40', 'Georgia', 24));
   const text = front.children[3] as THREE.Mesh<THREE.PlaneGeometry>;
   const label = text.geometry.attributes.position;
   for (let i = 0; i < label.count; i++) label.setZ(i, -24.65 - 0.61 * (1 - (label.getX(i) / 5.5) ** 2));
@@ -367,7 +351,7 @@ class Shops {
     }
   }
   finish(...signs: THREE.Object3D[]) {
-    return group(this.walls.mesh(), made(this.stone, 'stone'), made(this.steel, 'paint'), glazing(this.glass), lights(this.lamps, 0xffd295), ...(this.brick.length ? [made(this.brick, 'brick')] : []), ...signs);
+    return group(this.walls.mesh(), made(this.stone, 'stone'), made(this.steel, 'paint'), made(this.glass, 'display'), lights(this.lamps, 0xffd295), ...(this.brick.length ? [made(this.brick, 'brick')] : []), ...signs);
   }
 }
 const shopNight = (o: THREE.Object3D, _: number, night: number) => shine(o, night, 1.85);
