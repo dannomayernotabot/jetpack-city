@@ -23,6 +23,18 @@ const SOIL = /* glsl */ `
 uniform sampler2DArray uSoilC, uSoilN; uniform vec3 uSoilMean[9]; uniform float uFine, uBlades, uBaseWet;
 /** How many metres a scan is wide. */
 const float SPAN[9] = float[9](2., 3., 2., 1.4, 2.35, 2.14, 2.17, 2.3, 2.1);
+/** skinOf and skinFree for a place inside a branch. dx and dy: how far m moves to the next pixel. Left to find that out itself, Direct3D works out every branch for every pixel. */
+Skin skin_(int l, vec2 m, float size, vec2 dx, vec2 dy, bool free) {
+  vec2 k = vec2(1., -1.) / size, uv = m * k, go = vec2(0.); dx *= k; dy *= k; float f = 0., i = 0.; if (free) { f = vnoise(uv * .55 + 7.) * 9.; i = floor(f); f = smoothstep(.25, .75, f - i); go = sin(vec2(3., 7.) * i); }
+  vec4 n = textureGrad(uMatN, vec3(uv + go, float(l)), dx, dy); Skin s; s.raw = textureGrad(uMatC, vec3(uv + go, float(l)), dx, dy).rgb;
+  if (f > 0.) { go = sin(vec2(3., 7.) * (i + 1.)); n = mix(n, textureGrad(uMatN, vec3(uv + go, float(l)), dx, dy), f); s.raw = mix(s.raw, textureGrad(uMatC, vec3(uv + go, float(l)), dx, dy).rgb, f); }
+  s.rel = s.raw / uMean[l]; s.n = n.xy * 2. - 1.; s.r = n.z; return s;
+}
+/** vnoise, and which way it rises. */
+float sloping_(vec2 p, out vec2 up) {
+  vec2 i = floor(p), f = fract(p), g = f * f * (3. - 2. * f); float a = h21(i), b = h21(i + vec2(1, 0)), c = h21(i + vec2(0, 1)), d = h21(i + vec2(1, 1));
+  up = 6. * f * (1. - f) * vec2(mix(b - a, d - c, g.y), mix(c - a, d - b, g.x)); return mix(mix(a, b, g.x), mix(c, d, g.x), g.y);
+}
 struct Soil { vec3 rel; vec2 n; float r; float h; };
 // What every function here needs to know about the point: the way to the eye, straight up from the ground, how far at moves to the next pixel, the distance. sShade: how much sun small bumps leave.
 // gLean: how far whatever stands upright here leans the light towards the sun.
@@ -101,15 +113,16 @@ vec3 wakes_(vec2 p, vec2 along, bool deep) {
   return vec3(thread + .23 * broken, .35 * grain + .42 * bend + .29 * smoothstep(.27, .48, crest + .23 * grain) + .17 * broken,
               deep ? smoothstep(.42, .73, thread + .7 * broken) : 0.);
 }
-void runoff_(vec2 at, float kind, float sub, bool stoneRoad, bool rill, bool channel, float big, inout vec2 water, inout vec3 c, inout vec2 slope, inout float rough) {
+/** dx and dy: how far the place moves to the next pixel. gridX and gridY: the same for vGrid. */
+void runoff_(vec3 dx, vec3 dy, vec2 gridX, vec2 gridY, vec2 at, float kind, float sub, bool stoneRoad, bool rill, bool channel, float big, inout vec2 water, inout vec3 c, inout vec2 slope, inout float rough) {
   bool gutter = kind == 0. && (sub == 2. || channel || rill), street = kind == 0. && sub > 0. && sub != 7. || stoneRoad;
   float half_ = vTint.g * 255. / 8., edge = gutter ? vGrid.y : half_ - abs(vGrid.y);
+  vec2 to = vec2(0., gutter ? 1. : -sign(vGrid.y));
   if (rill) {
     float end_ = dot(vTint.rg, vec2(256., 1.)) * (255. / 64.);
-    edge = length(vec2(max(abs(vGrid.x) - end_, 0.), vGrid.y));
+    to = vec2(max(abs(vGrid.x) - end_, 0.) * sign(vGrid.x), vGrid.y); edge = length(to); to /= max(edge, 1e-6);
   }
-  vec2 step_ = vec2(dFdx(edge), dFdy(edge));
-  vec3 dx = dFdx(vSpot), dy = dFdy(vSpot);
+  vec2 step_ = vec2(dot(to, gridX), dot(to, gridY));
   if (gFar >= 48. || gUp.y < .5 || !(kind < 1.5 || kind == 13. || kind == 14.)) return;
   float near_ = 1. - smoothstep(9., mix(22., 48., uFine), gFar), film = (1. - gLevel) * uRunoff.x * near_;
   float reach = uRunoff.y * near_ * float(gutter);
@@ -383,12 +396,12 @@ const SURFACE = /* glsl */ `
   #endif
   c = pow(c, vec3(2.2));
   gUp = normalize(vNormal * mat3(viewMatrix)); gEye = normalize((vec4(vViewPosition, 0.) * viewMatrix).xyz); gFar = dist;
-  float big = vnoise(at * .09), fine = 1. - smoothstep(12., 45., dist), upright = step(abs(gUp.y), .5); gLevel = 1. - smoothstep(.018, .06, length(gUp.xz) / max(gUp.y, .1));
+  vec3 spotX = dFdx(vSpot), spotY = dFdy(vSpot); float big = vnoise(at * .09), fine = 1. - smoothstep(12., 45., dist), upright = step(abs(gUp.y), .5); gLevel = 1. - smoothstep(.018, .06, length(gUp.xz) / max(gUp.y, .1));
   #ifndef DOUBLE_SIDED
   // Check both the triangle and the surrounding hill. Neither a small flat face
   // nor a smoothed normal at a fold is enough to hold a puddle.
   if (!covered && uRunoff.x > 0.) {
-    vec3 face = cross(dFdx(vSpot), dFdy(vSpot));
+    vec3 face = cross(spotX, spotY);
     float grade = length(face.xz) / max(abs(face.y), 1e-10);
     gLevel *= 1. - uRunoff.x * smoothstep(.018, .055, grade);
   }
@@ -435,7 +448,7 @@ const SURFACE = /* glsl */ `
   } else
   #endif
   if (kind > 11.5 && kind < 12.5) { // quay walls: blocks of stone in courses, or poured concrete, dark and wet at the foot
-    vec2 b = vec2(vGrid.x, vSpot.y); if (close_) s = skinOf(3, b, 2.4);
+    vec2 b = vec2(vGrid.x, vSpot.y); if (close_) s = skin_(3, b, 2.4, vec2(gridX.x, spotX.y), vec2(gridY.x, spotY.y), false);
     if (uOld > .5 || sub == 1.) {
       float row = floor(b.y / .46), x = b.x + .55 * mod(row, 2.) + .3 * h21(vec2(row, 1.)), one = floor(x / 1.1);
       vec2 e = vec2(.5 - abs(fract(x / 1.1) - .5), .5 - abs(fract(b.y / .46) - .5)) * vec2(1.1, .46);
@@ -477,7 +490,7 @@ const SURFACE = /* glsl */ `
     }
     c = o.c * (street ? 1. : clamp(c.g / .1, .8, 1.4)); slope = o.n; sRough = o.r; water = rain(wet, o.hold); soak(water, .42, c, slope, sRough); if (litter == 0.) litter = many * .5;
   } else if (kind < 1.5) { // pavement: poured concrete, or slabs
-    if (uOld > .5) { if (close_) s = skinOf(2, vGrid, 2.4); c *= s.rel * (.78 + .3 * big + .12 * vnoise(at * .7)); slope = s.n * .8; sRough = clamp(s.r + .1, .5, 1.); water = rain(wet, .34); }
+    if (uOld > .5) { if (close_) s = skin_(2, vGrid, 2.4, gridX, gridY, false); c *= s.rel * (.78 + .3 * big + .12 * vnoise(at * .7)); slope = s.n * .8; sRough = clamp(s.r + .1, .5, 1.); water = rain(wet, .34); }
     else { o = concrete(at, vGrid, vec2(1.5), .37 * clamp(c.g / .38, .8, 1.15), pp, fine, close_); c = o.c; slope = o.n; sRough = o.r; water = rain(wet, o.hold); }
     soak(water, .55, c, slope, sRough); litter = many * .7;
   #ifdef SNOW
@@ -491,9 +504,9 @@ const SURFACE = /* glsl */ `
     if (pv < .99) g = lawn(at, guess ? c : photoGreen(dry), dry, 0., close_);
     if (pv > .01) {
       if (guess && cv.y > .5) { vec3 t = setts_(at, true, uStone, atX, atY); Soil q = plain_(); if (close_) q = soil(CONCRETE, at * 1.6); o = Look(uStone * mix(vec3(1.), pow(q.rel, vec3(1.8)), .8) * t.x * (.74 + .34 * big + .2 * vnoise(at * .8)), t.yz * .55 + q.n * .5, .75, .35); }
-      else if (cv.z > 1.5) { if (close_) s = skinOf(2, at, 2.4); o = Look(vec3(.31, .298, .272) * s.rel * (.72 + .3 * big + .26 * fbm(at * .33)), s.n * .8, .86, .35); }
+      else if (cv.z > 1.5) { if (close_) s = skin_(2, at, 2.4, atX, atY, false); o = Look(vec3(.31, .298, .272) * s.rel * (.72 + .3 * big + .26 * fbm(at * .33)), s.n * .8, .86, .35); }
       else if (!guess && 1. - smoothstep(.62, .76, cv.y + (vnoise(at * .3) - .5) * .06) > .5) { o = tarmac(at, 0., 5., 0., pp, close_); o.c *= clamp(cv.y * 2., .75, 1.3); }
-      else o = concrete(at, at, vec2(guess ? 3.2 : 4.5), guess ? .29 : .3 * clamp(cv.y * 1.25, .8, 1.3), max(fwidth(at) * .6, .0008), fine, close_);
+      else o = concrete(at, at, vec2(guess ? 3.2 : 4.5), guess ? .29 : .3 * clamp(cv.y * 1.25, .8, 1.3), max((abs(atX) + abs(atY)) * .6, .0008), fine, close_);
     }
     gLean *= 1. - pv; c = mix(g.c, o.c, pv); slope = mix(g.n, o.n, pv); sRough = mix(g.r, o.r, pv); c *= 1. - .35 * fine * (1. - smoothstep(0., .5, abs(pv - .5))); water = rain(wet, mix(g.hold, o.hold, pv)); soak(water * vec2(1., .4 * smoothstep(.75, .98, pv)), mix(.8, guess ? .55 : .48, pv), c, slope, sRough); sRough = mix(.95, sRough, pv); litter = guess ? many : many * 1.2;
   } else if (kind > 8.5 && vGrid.x + (vnoise(at * .22) - .5) * .2 > .5) { // the same from far away
@@ -519,7 +532,7 @@ const SURFACE = /* glsl */ `
     c = mix(c * .78 * (.72 + .28 * l) * (.86 + .2 * vnoise(at * .9)), vec3(.105) * l, worn * .8); slope = q.n * .55; sRough = mix(.6, .82, worn); soak(water, mix(.72, .45, worn), c, slope, sRough);
   #endif
   } else if (kind < 5.5) { // flat roofs
-    if (close_) s = skinFree(3, vGrid, 3.); c *= mix(vec3(1.), s.rel, .6) * (.78 + .36 * fbm(at * .4)); slope = s.n * .6;
+    if (close_) s = skin_(3, vGrid, 3., gridX, gridY, true); c *= mix(vec3(1.), s.rel, .6) * (.78 + .36 * fbm(at * .4)); slope = s.n * .6;
   #ifdef DOUBLE_SIDED
   } else if (kind == 6. && sub > 0.) {
     vec2 m = vGrid;
@@ -549,7 +562,7 @@ const SURFACE = /* glsl */ `
   #endif
   } else if (kind < 6.5) { // pitched roofs: clay, slate-grey tiles or shingles
     float red = step(c.g * 1.7, c.r), k = uOld * (1. + red);
-    if (close_) s = skinOf(k > 1.5 ? 12 : k > .5 ? 11 : 14, vGrid, k > 1.5 ? 2.6 : 2.2);
+    if (close_) s = skin_(k > 1.5 ? 12 : k > .5 ? 11 : 14, vGrid, k > 1.5 ? 2.6 : 2.2, gridX, gridY, false);
     c = mix(c * grey(s.rel), c * s.rel, k > .5 ? .55 : .1) * (.82 + .32 * big); slope = s.n; sRough = mix(.86, .4, gWet); c *= mix(1., .7, gWet);
   } else if (kind == 7. && sub == 2.) { // Strip lights under cover.
     sGlow = c * (1. + 2. * uNight);
@@ -567,7 +580,7 @@ const SURFACE = /* glsl */ `
     Soil q = plain_(); if (close_) q = soil(CONCRETE, upright > .5 ? vec2(vGrid.x, vSpot.y) : at); c *= mix(vec3(1.), pow(q.rel, vec3(1.3)), .85) * (.78 + .24 * vnoise(at * .5) + .12 * vnoise(at * 2.7)); slope = q.n * .7; sRough = .86; soak(rain(wet, .3) * vec2(1., 1. - upright), .6, c, slope, sRough);
   }
   #ifndef DOUBLE_SIDED
-  if (!covered && uRunoff.x + uRunoff.y > 0.) runoff_(at, kind, sub, stoneRoad, rill, channel, big, water, c, slope, sRough);
+  if (!covered && uRunoff.x + uRunoff.y > 0.) runoff_(spotX, spotY, gridX, gridY, at, kind, sub, stoneRoad, rill, channel, big, water, c, slope, sRough);
   if ((channel || rill) && gStream <= sift_()) discard;
   if (!covered && kind == 0. && gLevel > 0. && water.y > .3 && uRain > .01) { vec2 d = fract(at * 3.) - .5; float q = h21(floor(at * 3.)), t = fract(uTime * 1.3 + q * 7.), ring = length(d) - t * .45; slope += normalize(d + 1e-3) * sin(ring * 70.) * exp(-ring * ring * 900.) * (1. - t) * .5 * fine * uRain; }
   #endif
@@ -580,7 +593,7 @@ const SURFACE = /* glsl */ `
       gLean *= 1. - wild; float top = smoothstep(.65, .94, flat_), side = smoothstep(-.45, .45, abs(n.x) - abs(n.z)); vec3 rock = vec3(0.); vec2 tilt = vec2(0.);
       for (int j = 0; j < 3; j++) {
         float weight = j == 0 ? top : (1. - top) * (j == 1 ? side : 1. - side); if (weight < .001) continue;
-        vec2 b = j == 0 ? at : vec2(j == 1 ? at.y : at.x, vSpot.y); Skin q; q.rel = vec3(1.); q.n = vec2(0.); if (close_) q = skinOf(3, b, 5.);
+        vec2 b = j == 0 ? at : vec2(j == 1 ? at.y : at.x, vSpot.y); Skin q; q.rel = vec3(1.); q.n = vec2(0.); if (close_) q = skin_(3, b, 5., j == 0 ? atX : vec2(j == 1 ? atX.y : atX.x, spotX.y), j == 0 ? atY : vec2(j == 1 ? atY.y : atY.x, spotY.y), false);
         float layer = vnoise(vec2(b.x * .012, b.y * .16 + vnoise(b * .02) * 2.)), thin = vnoise(vec2(b.x * .05, b.y * .9)), wetted = smoothstep(.5, .85, vnoise(vec2(b.x * .4, b.y * .02)) * .65 + vnoise(vec2(b.x * 1.3, b.y * .05 + 7.)) * .35), moss = smoothstep(.55, .75, vnoise(at * .11 + 50.)) * smoothstep(.6, .8, flat_);
         vec3 r = mix(vec3(.2, .175, .15), vec3(.4, .355, .3), layer * .7 + .3 * fbm(b * .13)) * (.8 + .35 * thin) * mix(vec3(1.), q.rel, .7) * (1. - .5 * wetted * (1. - smoothstep(.7, .95, flat_)));
         rock += weight * mix(r, vec3(.1, .13, .045), moss * .8); tilt += weight * (q.n * .8 + (j == 0 ? vec2(0.) : out_ * (thin - .45) * 1.1));
@@ -588,8 +601,8 @@ const SURFACE = /* glsl */ `
       c = mix(c, rock, wild); slope = mix(slope, tilt, wild); sRough = mix(sRough, .9, wild);
     }
     if (town_ > .01) {
-      vec2 b = vec2(abs(n.x) > abs(n.z) ? at.y : at.x, vSpot.y); Skin q; q.rel = vec3(1.); q.n = vec2(0.); if (close_) q = skinOf(3, b, 5.);
-      float up = (b.y + vnoise(at * .02) * 5.) / 3.4, i = floor(up), f = fract(up), high = mix(.5, .88, (1. - smoothstep(.6, .92, flat_))), e = fwidth(up), wall_ = smoothstep(0., .02 + e, f) * (1. - smoothstep(high - e, high + .01, f)), seen = 1. - smoothstep(.25, .7, e);
+      vec2 b = vec2(abs(n.x) > abs(n.z) ? at.y : at.x, vSpot.y); Skin q; q.rel = vec3(1.); q.n = vec2(0.); if (close_) q = skin_(3, b, 5., vec2(abs(n.x) > abs(n.z) ? atX.y : atX.x, spotX.y), vec2(abs(n.x) > abs(n.z) ? atY.y : atY.x, spotY.y), false);
+      vec2 k = vec2(spotX.y, spotY.y), low; float up = (b.y + sloping_(at * .02, low) * 5.) / 3.4, i = floor(up), f = fract(up), high = mix(.5, .88, (1. - smoothstep(.6, .92, flat_))), e = dot(abs(k + vec2(dot(low, atX), dot(low, atY)) * .1), vec2(1. / 3.4)), wall_ = smoothstep(0., .02 + e, f) * (1. - smoothstep(high - e, high + .01, f)), seen = 1. - smoothstep(.25, .7, e);
       float row = floor(f * 9.), x = b.x / .8 + .5 * mod(row, 2.) + h21(vec2(row, i)) * .4; vec2 j = vec2(.5 - abs(fract(x) - .5), .5 - abs(fract(f * 9.) - .5)) * vec2(.8, .38);
       vec3 stone = mix(vec3(.23, .215, .19), vec3(.36, .335, .3), h21(vec2(floor(x), row + i * 9.))) * mix(vec3(1.), q.rel, .7) * (1. - .5 * fine * (1. - smoothstep(.008, .03, min(j.x, j.y)))) * (.72 + .28 * smoothstep(0., .5, f)) * (1. - .3 * smoothstep(.55, .8, vnoise(vec2(b.x * .7, b.y * .1))));
       vec3 bush = mix(vec3(.045, .07, .022), vec3(.13, .19, .06), vnoise(at * 1.4) * .6 + vnoise(at * 5.) * .4); float lip = seen * smoothstep(high - .05, high - .03, f) * wall_;
@@ -631,12 +644,12 @@ const POOL = /* glsl */ `
       house += step(.52, h21(pane + 40.)) * exp(-in_.x * in_.x * 34. - in_.y * in_.y * 8.) * late_ * mix(vec3(1., .6, .27), vec3(.7, .85, 1.), step(.8, h21(pane))) * (.12 + .5 * h21(pane + 9.));
       vec4 q = uLxAll[${LIT.near}], m = uLxAll[${LIT.beams}]; float rows = ${(POINTS * 2 + BEAMS).toFixed(1)}; vec2 u = (litAt.xz - q.xy) * q.z, v = (litAt.xz - m.xy) * m.z, along_ = r.xz / (length(r.xz) + 1e-4);
       if (q.w > 0. && all(greaterThan(u, vec2(.005))) && all(lessThan(u, vec2(.995)))) {
-        vec2 k = vec2(u.x * .5, u.y * ${POINTS.toFixed(1)} / rows); vec4 way = texture2D(uLxLamps, k + vec2(0., ${POINTS.toFixed(1)} / rows)); way.xyz /= max(way.w, 1e-4); float far2 = length(way.xz), side = max(dot(along_, way.xz) / max(far2, 1e-4), 0.), up_ = high - way.y / max(far2, .05);
-        lamp_ += texture2D(uLxLamps, k).rgb * smoothstep(.05, .5, far2) * (pow(side, 300.) * 6. + pow(side, 60.) * .5) * (.2 + .8 * exp(-up_ * up_ * 5.));
+        vec2 k = vec2(u.x * .5, u.y * ${POINTS.toFixed(1)} / rows); vec4 way = textureLod(uLxLamps, k + vec2(0., ${POINTS.toFixed(1)} / rows), 0.); way.xyz /= max(way.w, 1e-4); float far2 = length(way.xz), side = max(dot(along_, way.xz) / max(far2, 1e-4), 0.), up_ = high - way.y / max(far2, .05);
+        lamp_ += textureLod(uLxLamps, k, 0.).rgb * smoothstep(.05, .5, far2) * (pow(side, 300.) * 6. + pow(side, 60.) * .5) * (.2 + .8 * exp(-up_ * up_ * 5.));
       }
       if (m.w > 0. && all(greaterThan(v, vec2(.01))) && all(lessThan(v, vec2(.99)))) {
-        vec2 k = vec2(v.x * ${(BEAMS / (POINTS * 2)).toFixed(6)}, (${(POINTS * 2).toFixed(1)} + v.y * ${BEAMS.toFixed(1)}) / rows); vec4 way = texture2D(uLxLamps, k + vec2(${(BEAMS / (POINTS * 2)).toFixed(6)}, 0.)); vec2 to = way.xz / max(length(way.xz), 1e-4);
-        lamp_ += texture2D(uLxLamps, k).rgb * pow(max(dot(along_, to), 0.), 200.) * 6.;
+        vec2 k = vec2(v.x * ${(BEAMS / (POINTS * 2)).toFixed(6)}, (${(POINTS * 2).toFixed(1)} + v.y * ${BEAMS.toFixed(1)}) / rows); vec4 way = textureLod(uLxLamps, k + vec2(${(BEAMS / (POINTS * 2)).toFixed(6)}, 0.), 0.); vec2 to = way.xz / max(length(way.xz), 1e-4);
+        lamp_ += textureLod(uLxLamps, k, 0.).rgb * pow(max(dot(along_, to), 0.), 200.) * 6.;
       }
       lamp_ *= late_ / (1. + .3 * max(lamp_.r, max(lamp_.g, lamp_.b)));
     }
