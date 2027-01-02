@@ -55,4 +55,6 @@ export default [
   }, {
     name: 'Mahalaxmi Dhobi Ghat', near: 1100, lat: 18.982688, lon: 72.825071, look: 215, clear: 46, spots: [[-3, -54, 11], [-28, -48, 14]], body: [rect(90, 88, 0, 0)],
   }),
+  // The building data puts houses on the seafront walk of Marine Drive and between its lanes. There are none.
+  ...[[18.94598, 72.8216, 35], [18.94528, 72.82195, 12]].map(([lat, lon, clear]): Landmark => ({ name: 'Marine Drive', lat, lon, clear, build: () => new THREE.Group() })),
 ] satisfies Landmark[];

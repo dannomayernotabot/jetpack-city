@@ -360,7 +360,7 @@ async function measure(url) {
         m.body?.some((ring) => ring.length < 2 || ring.some((p) => p.length !== 2 || !p.every(Number.isFinite))))
       throw new Error(`Check the clearing, bearing and footprint of ${m.name}.`);
     const times = [];
-    let draws = 0, triangles = 0, points = 0, instanced = 0;
+    let draws = 0, triangles = 0, points = 0, instanced = 0, ground = false;
     for (let i = 0; i < 5; i++) {
       await new Promise(requestAnimationFrame);
       const key = `build:${results.length}:${i}`, start = performance.mark(key), o = m.build();
@@ -369,6 +369,8 @@ async function measure(url) {
       times.push({ key, elapsed: performance.mark(key + ':end').startTime - start.startTime });
       m.move?.(o, 1, 1);
       o.updateMatrixWorld(true);
+      // A place may just clear away map buildings or lay a floor.
+      ground = !o.children.length && !!(m.floor || m.clear);
       o.traverse((mesh) => {
         if (!mesh.isMesh && !mesh.isPoints) return;
         const g = mesh.geometry, p = g.attributes.position;
@@ -385,7 +387,7 @@ async function measure(url) {
         for (const mat of [mesh.material].flat()) mat.dispose();
       });
     }
-    results.push({ name: m.name, triangles, instanced, points, draws, times, late: !!m.spots?.length && !!m.visit, near: mark.late?.near });
+    results.push({ name: m.name, triangles, instanced, points, draws, times, ground, late: !!m.spots?.length && !!m.visit, near: mark.late?.near });
   }
   return results;
 }
@@ -630,9 +632,9 @@ async function ride(browser, base, slug, city, chunk, { writeHash, toLocal, slug
       m.triangles += Math.max(m.instanced, instances.get(m.name) ?? 0);
       slowest = Math.max(slowest, m.ms);
       if (m.near) more += m.triangles; else { draws += m.draws; triangles += m.triangles; particles += m.points; }
-      const problem = !loaded.has(m.name) ? 'never loaded near a stop' : !m.late && (!m.draws || !(m.triangles + m.points)) ? 'empty model'
+      const problem = !loaded.has(m.name) ? 'never loaded near a stop' : !m.late && !m.ground && (!m.draws || !(m.triangles + m.points)) ? 'empty model'
         : m.draws > 24 || m.triangles + m.points > 60000 || m.ms > 16 ? 'over budget' : '';
-      console.log(`${m.name} — ${m.triangles} triangles${m.points ? ', '+m.points+' points' : ''}, ${m.draws} draw${m.draws === 1 ? '' : 's'}, ${m.ms.toFixed(1)} ms ${problem || (m.late ? 'a street that comes on approach, its houses are not counted here' : m.near ? `comes within ${m.near} m` : '')}`);
+      console.log(`${m.name} — ${m.triangles} triangles${m.points ? ', '+m.points+' points' : ''}, ${m.draws} draw${m.draws === 1 ? '' : 's'}, ${m.ms.toFixed(1)} ms ${problem || (m.ground ? 'only clears or paves the ground' : m.late ? 'a street that comes on approach, its houses are not counted here' : m.near ? `comes within ${m.near} m` : '')}`);
       if (problem) bad = true;
     }
     row('Landmarks', `${results.length} model${results.length === 1 ? '' : 's'}, ${triangles} triangles${particles ? ', '+particles+' points' : ''}, ${draws} draws, ${more ? `${more} more triangles that come on approach, ` : ''}slowest build ${slowest.toFixed(1)} ms`, !bad && triangles + particles <= 300000 && draws <= 100);
